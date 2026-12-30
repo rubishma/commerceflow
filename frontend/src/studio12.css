@@ -1,0 +1,179 @@
+/* 任务进度、筛选和节点详情仅在生产中心生效。 */
+.cf-task-column {
+  scroll-margin-top: 84px;
+}
+.cf-batch .cardhead {
+  margin-bottom: 10px;
+}
+.cf-batch-title {
+  font-size: 13px;
+  color: #526e66;
+}
+.cf-batch-title b {
+  color: var(--ink);
+}
+.cf-track {
+  display: flex;
+  height: 8px;
+  border-radius: 6px;
+  background: #eaf0ed;
+  overflow: hidden;
+  margin: 10px 0 7px;
+}
+.cf-track i {
+  background: #208b72;
+  transition: width .24s;
+}
+.cf-track i:nth-child(2) {
+  background: #c95b48;
+}
+.cf-track i:nth-child(3) {
+  background: #96a7a0;
+}
+.cf-batch-actions {
+  margin: 11px 0 8px;
+}
+.cf-batch details.cf-job-config,
+.cf-batch details.cf-trace {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.cf-batch details.cf-job-config[open] {
+  flex-basis: 100%;
+}
+.cf-batch .cf-job-config .muted {
+  padding: 7px 0;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.cf-batch details.cf-trace {
+  margin-bottom: 8px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: #f3f7f6;
+}
+.cf-batch details summary {
+  margin: 0;
+  font-size: 13px;
+  color: var(--green);
+}
+.cf-batch details summary span {
+  color: #506e65;
+  font-size: 12px;
+}
+.cf-node-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(125px,1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.cf-node-buttons button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 6px;
+  font-size: 12px;
+  text-align: left;
+  padding: 8px;
+  white-space: normal;
+}
+.cf-node-buttons small {
+  font-size: 11px;
+  grid-column: 2;
+}
+.cf-node-buttons b {
+  color: var(--green);
+}
+.cf-node-buttons button.cf-node-error {
+  border-color: #db8778;
+  background: #fff4ef;
+}
+.cf-node-data {
+  margin: 14px 0;
+}
+.cf-node-data pre {
+  max-height: 38vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.cf-trouble {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  margin: 12px 0;
+  background: #fff6ee;
+  color: #964b18;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.cf-trouble small {
+  margin-top: 3px;
+  color: #865031;
+}
+.cf-trouble button {
+  min-height: 29px;
+  padding: 5px 9px;
+  border-color: #e7cbba;
+}
+.cf-tools {
+  margin: 12px 0 9px;
+  row-gap: 8px;
+}
+.cf-tools input {
+  width: 146px;
+  font-size: 12px;
+  padding: 6px 8px;
+  min-height: 31px;
+}
+.cf-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.cf-filters button {
+  min-height: 30px;
+  font-size: 12px;
+  padding: 4px 8px;
+  border-color: transparent;
+  color: #516b63;
+}
+.cf-filters button[aria-pressed=true] {
+  color: #0c5c49;
+  background: var(--soft);
+  font-weight: 600;
+}
+.cf-batch td,
+.cf-batch th {
+  padding-block: 8px;
+  padding-inline: 9px;
+}
+.cf-failure {
+  white-space: normal;
+  width: clamp(154px,14vw,250px);
+  overflow-wrap: anywhere;
+  color: #a03f30;
+  font-size: 12px;
+}
+.cf-history-filter {
+  font-size: 12px;
+  color: #526e66;
+}
+.cf-task-column button.link[aria-current=true] {
+  padding: 0 8px;
+  font-weight: 600;
+  background: var(--soft);
+}
+@media(max-width: 600px) {
+  .cf-tools input {width: 100%}
+  .cf-batch td,.cf-batch th {padding-inline: 7px}
+  .cf-node-data {grid-template-columns: minmax(0,1fr)}
+  .cf-node-data pre {max-height: 24vh}
+  .cf-batch-actions .row {gap: 6px}
+}
+@media(prefers-reduced-motion: reduce) {
+  .cf-track i {transition: none}
+}

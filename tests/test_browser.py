@@ -49,10 +49,25 @@ def test_browser(tmp_path):
                         p.screenshot(path=db.ROOT/'screenshots'/(name+'.png'),full_page=True)
                 try:
                     p.goto(url)
+                    click('短视频脚本')
+                    expect(p.locator('.folioBody')).to_contain_text('窄口')
+                    click('交付表')
+                    expect(p.locator('.folioBody')).to_contain_text('17 列')
                     click('进入系统演示')
                     text('内容生产趋势')
-                    click('导入商品')
-                    click('导入商品')
+                    p.locator('.journey').get_by_role('button',name='样表校验').click()
+                    click('试用异常样表')
+                    click('仅阻断 11')
+                    expect(p.locator('.modal .cf-result.block')).to_have_count(8)
+                    click('仅提醒 4')
+                    expect(p.locator('.modal .cf-result.warn')).to_have_count(4)
+                    click('全部 15')
+                    p.get_by_placeholder('原表行号、SKU 或问题关键词').fill('5')
+                    expect(p.locator('.modal tbody tr')).to_have_count(1)
+                    expect(p.locator('.modal tbody tr td').first).to_have_text('5')
+                    click('试用正常样表')
+                    text('有效 10')
+                    assert c.get('dashboard').json()['products']==320
                     def upload(n):
                         p.locator('.upload input').set_input_files(next((db.ROOT/'data').glob(n+'*.xlsx')))
                     upload('03')
@@ -69,6 +84,17 @@ def test_browser(tmp_path):
                     click('开始生成 · 10 款')
                     text('10 / 10 套')
                     shot('studio')
+                    run=c.get('jobs').json()[0]['flow_id']
+                    trace=p.locator('.cf-trace').first
+                    expect(trace.locator('summary')).to_contain_text('执行 #'+str(run))
+                    trace.locator('summary').click()
+                    nodes=trace.locator('.cf-node-buttons button')
+                    expect(nodes).to_have_count(8)
+                    nodes.first.click()
+                    click('下个节点')
+                    expect(p.locator('.modalhead')).to_contain_text('节点 2')
+                    expect(p.locator('.modal')).to_contain_text('输出预览')
+                    click('关闭')
                     click('工作流记录 →')
                     text('查看最近节点日志')
                     shot('flows')
@@ -162,6 +188,7 @@ def test_browser(tmp_path):
                 finally:
                     browser.close()
         finally:
+            c.close()
             proc.terminate()
             proc.wait(timeout=15)
 

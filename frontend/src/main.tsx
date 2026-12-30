@@ -57,6 +57,9 @@ import { Flows, Runs } from './flows'
 import { Templates } from './templates'
 import { Inventory, Market, Reports, Metrics } from './analytics'
 import './style.css'
+import './catalog12.css'
+import './studio12.css'
+import './experience.css'
 
 const pages: Row = {
   dashboard: ['运营工作台', LayoutDashboard, Dashboard, '工作空间'],
@@ -108,6 +111,11 @@ function Dashboard() {
       {wait ||
         (d && (
           <>
+            <div className="journey">
+              <strong>新品上架演练 · 约 4 分钟</strong>
+              {['样表校验','批量生成','人工复核','交付素材'].map((label,i)=>
+                <button key={label} onClick={()=>go(['products','studio','review','library'][i],i===0?{import:1}:{})}><span>0{i+1}</span>{label}<ChevronRight/></button>)}
+            </div>
             <Numbers
               items={[
                 ['商品总数', d.products, '待生成 ' + d.pending + ' 款', Package],
@@ -227,6 +235,7 @@ function Help({ close }: { close: () => void }) {
   )
 }
 function Portfolio() {
+  const [step,setStep]=useState(0)
   const [shot, S] = useState('dashboard')
   const proof = useLoad('proof'),
     home = useLoad('dashboard'),
@@ -253,44 +262,53 @@ function Portfolio() {
       <main>
         <div className="hero">
           <div className="copy">
-            <div className="eyebrow">
-              <i />
-              个人实践项目　/　模拟家居电商
-            </div>
-            <h1>
-              商流 <em>CommerceFlow</em>
-            </h1>
+            <div className="eyebrow"><i />个人实践项目　/　模拟家居电商</div>
+            <h1>商流 <em>CommerceFlow</em></h1>
             <h2>AI 电商运营自动化与业务提效平台</h2>
-            <p>把分散的商品表格、重复的文案编写和每周的数据汇总，串成一条可审核、可追溯的运营流程。</p>
-            <button className="primary" onClick={() => go('dashboard')}>
-              进入系统演示 <ArrowRight />
-            </button>
+            <p>上新前，运营要核对参数、反复写文案，还要防止错价发布。导入一份 Excel，批量生成十类文案，人工复核后交付素材表。</p>
+            <div className="row">
+              <button className="primary" onClick={() => go('dashboard')}>进入系统演示 <ArrowRight /></button>
+              <button onClick={() => go('flows',{kind:'A'})}><Workflow /> 查看 n8n 流程</button>
+            </div>
             <small>AI-Powered E-commerce Operations Automation</small>
           </div>
-          <div className="heroart">
-            <div className="arttop">
-              <span>木禾日用　/　内容生产</span>
-              <span>FLOW　01</span>
-            </div>
-            <div className="artgrid">
-              {[
-                [FileInput, '01', '商品表格', '清洗与校验'],
-                [Sparkles, '02', '内容生成', '模型 / 离线规则'],
-                [ClipboardCheck, '03', '人工审核', '质检与修订'],
-                [FolderOpen, '04', '素材交付', '版本与导出'],
-              ].map(([Icon, n, name, desc]: any) => (
-                <div key={n}>
-                  <span>{n}</span>
-                  <Icon />
-                  <b>{name}</b>
-                  <small>{desc}</small>
+          <section className="folio" aria-label="新品交付实例">
+            <div className="slipHead"><strong>木禾日用　/　新品档案</strong><span>CF-0322</span></div>
+            <div className="slip">
+              <svg aria-label="溪石花瓶示意插画" role="img" viewBox="0 0 180 226">
+                <defs>
+                  <linearGradient id="ware"><stop stopColor="#468399"/><stop offset=".33" stopColor="#9fcbd2"/><stop offset=".67" stopColor="#639fb0"/><stop offset="1" stopColor="#245573"/></linearGradient>
+                </defs>
+                <path fill="#f3dfbd" d="M15 180 V96a75 75 0 0 1 150 0v84Z"/>
+                <ellipse cx="97" cy="201" rx="74" ry="7" fill="#947043" opacity=".25"/>
+                <g fill="none" stroke="#375449" strokeWidth="2">
+                  <path d="M88 118Q100 65 53 23M90 119Q91 69 138 42M90 86Q76 63 49 71M110 72L106 40"/>
+                </g>
+                <g fill="#417352">
+                  <path d="M66 38Q29 38 27 8Q60 12 66 38M82 63Q64 30 91 19Q96 43 82 63M62 69Q44 47 18 61Q36 83 62 69"/>
+                  <path fill="#69854b" d="M110 72Q85 35 112 13Q127 30 110 72M118 61Q125 25 162 32Q154 51 118 61M105 82Q123 56 155 72Q140 90 105 82"/>
+                </g>
+                <path d="M72 99h36v18c0 16 34 21 34 53q0 22-21 31H58q-22-9-22-31c0-32 36-37 36-53Z" fill="url(#ware)"/>
+                <ellipse cx="90" cy="99" rx="18" ry="3" fill="#376778"/>
+                <path d="M40 157Q79 179 139 155M38 165Q84 188 141 163" fill="none" stroke="#d4ebee" strokeWidth="1.6"/>
+              </svg>
+              <div>
+                <div className="folioTabs">{['商品表','短视频脚本','交付表'].map((t,i)=><button key={t} aria-pressed={step===i} onClick={()=>setStep(i)}>{t}</button>)}</div>
+                <div aria-live="polite" className="folioBody">
+                  <small>{['01　/　Excel 原始字段','02　/　离线规则生成','03　/　模拟审核通过'][step]}</small>
+                  <strong>{['溪石花瓶','新品速览','10 套已审素材'][step]}</strong>
+                  <div>{[<>陶瓷　·　湖蓝色<br/>12 × 12 × 18 cm<br/>窄口插花、釉面瓶身</>,<>全景展示溪石花瓶。<br/>近景展示窄口与釉面瓶身。<br/>收尾说明陶瓷材质。</>,<>Excel 共 17 列<br/>含商品编号、版本与审核时间<br/>售价变更后须重生复审</>][step]}</div>
                 </div>
-              ))}
+              </div>
             </div>
-            <div className="artbottom">
-              <Workflow /> 5 条 n8n 工作流 <span>本地独立运行</span>
-            </div>
-          </div>
+            <div className="slipFoot"><ClipboardCheck/> 本机离线测试摘录 · 示意插画 <span>0 次模型调用</span></div>
+          </section>
+        </div>
+        <div className="proofLine">
+          <b><Workflow /> n8n 本机实测</b>
+          <span>5 条流程 · 33 个业务节点</span>
+          <span>读入商品　→　校验事实　→　生成与质检　→　提交人工审核</span>
+          <a href="#flows?kind=A">查看节点 <ArrowUpRight/></a>
         </div>
         <div id="case">
           <div className="eyebrow">01　/　产品实景</div>

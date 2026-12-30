@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 
 root=Path(__file__).resolve().parents[1]
 url=os.getenv('CF_TEST_URL','http://127.0.0.1:8765')
-routes=dict(dashboard='内容生产趋势',products='选择本页前 10 款',studio='开始生成',review='审核 / 编辑',library='正式下载仅开放',flows='运行工作流',market='监控明细',inventory='当前库存',reports='周报正文',templates='编辑与测试',metrics='任务计时明细',home='产品实景')
+routes=dict(dashboard='内容生产趋势',products='选择本页前 10 款',studio='开始生成',review='审核 / 编辑',library='业务素材库',flows='运行工作流',market='监控明细',inventory='当前库存',reports='周报正文',templates='编辑与测试',metrics='任务计时明细',home='产品实景')
 with sync_playwright() as pw:
     browser=pw.chromium.launch(channel=os.getenv('CF_BROWSER','chrome'))
     page=browser.new_page(locale='zh-CN')
@@ -28,7 +28,7 @@ with sync_playwright() as pw:
             if page.evaluate('document.documentElement.scrollWidth>innerWidth+1'):
                 errors.append(('overflow',w,name,page.evaluate('document.documentElement.scrollWidth')))
             if not page.locator('main').inner_text(): errors.append(('empty',w,name))
-            path=root/('screenshots' if w==1366 and '--publish' in sys.argv else 'work')/((name if w==1366 else str(w)+name)+'.png')
+            path=(root/'screenshots' if w==1366 and '--publish' in sys.argv else Path(os.getenv('CF_QA_DIR') or root/'work'))/((name if w==1366 else str(w)+name)+'.png')
             page.screenshot(path=path,full_page=True)
             print(w,name,flush=True)
     browser.close()

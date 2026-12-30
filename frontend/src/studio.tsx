@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ListChecks,
   Play,
@@ -6,10 +6,8 @@ import {
   Sparkles,
   CircleCheck,
   FileText,
-  History,
   Pause,
   Square,
-  Search,
 } from 'lucide-react'
 import {
   type Row,
@@ -17,8 +15,6 @@ import {
   api,
   go,
   tell,
-  qs,
-  run,
   useLoad,
   Table,
   Field,
@@ -28,17 +24,205 @@ import {
   Card,
   Tag,
   Action,
-  FileLink,
   Toggle,
   param,
   ms,
 } from './ui'
 
+function FlowTrace({job}: {job: Row}) {
+  const fallback = /^flow:(\d+)$/.exec(job.origin || '')
+  const id = job.flow_id || (fallback && Number(fallback[1]))
+  const [opened, setOpened] = useState<number>()
+  const {data, wait} = useLoad(id ? 'flows/run/' + id : '', job.status === '运行中' ? 2000 : 0)
+  if (!id || job.seed) return null
+  const record = data?.id === Number(id) ? data : undefined
+  const nodes: Row[] = record?.nodes || []
+  const node = nodes.find(n => n.stage === opened)
+  const kind = record?.kind || job.flow_kind || 'A'
+  return (
+    <details className="cf-trace">
+      <summary>
+        工作流 {kind} · 执行 #{id}
+        <span>{record ? '　' + record.status + ' · ' + nodes.length + ' 个节点' : ''}</span>
+      </summary>
+      {wait || (record && <>
+        <div className="cf-node-buttons">
+          {nodes.map(n => (
+            <button key={n.stage} className={n.status === '失败' ? 'cf-node-error' : ''}
+              onClick={() => setOpened(n.stage)}>
+              <b>{String(n.stage).padStart(2,'0')}</b>{n.name}
+              <small>{n.status} · {ms(n.ms)}</small>
+            </button>
+          ))}
+        </div>
+        {record.error && <p className="danger">{record.error}</p>}
+        {record.source === 'batch' && <small>批次结束后汇总各节点的条目耗时，并发运行时与批次计时不同。</small>}
+        <button className="link" onClick={() => go('flows',{kind, run:id})}>打开执行记录 #{id} →</button>
+      </>)}
+      {node && <Modal title={node.name + ' · 节点 ' + node.stage} close={() => setOpened(undefined)} wide>
+        <div className="between">
+          <div className="row"><Tag>{node.status}</Tag>{node.started_at} · {ms(node.ms)}</div>
+          <button className="link" onClick={() => go('flows',{kind,run:id})}>查看整条执行记录</button>
+        </div>
+        {node.error && <p className="danger">{node.error}</p>}
+        <div className="grid2 cf-node-data">
+          <div>输入预览<pre>{JSON.stringify(node.input,null,2)}</pre></div>
+          <div>输出预览<pre>{JSON.stringify(node.output,null,2)}</pre></div>
+        </div>
+        <div className="between">
+          <button disabled={!nodes.some(n => n.stage === node.stage-1)}
+            onClick={() => setOpened(node.stage-1)}>上个节点</button>
+          <button disabled={!nodes.some(n => n.stage === node.stage+1)}
+            onClick={() => setOpened(node.stage+1)}>下个节点</button>
+        </div>
+      </Modal>}
+    </details>
+  )
+}
+
+function nextAction(error: string) {
+  if (/商品|SKU|资料|规格|字段|价格/.test(error)) return '先核对对应商品资料，修正后再重试。'
+  if (/密钥|鉴权|授权|服务地址|配置/.test(error)) return '请核对服务端模型配置，再重试失败项。'
+  if (/超时|网络|连接/.test(error)) return '确认服务已恢复，再对失败商品单独重试。'
+  if (/JSON|格式|输出/.test(error)) return '检查模板的结构化输出约束和模型响应。'
+  return '根据下方明细排查原因，仅重试未成功的条目。'
+}
+
+type BatchProps = {
+  job: Row
+  update: (action:string, sku?:string) => () => Promise<void>
+  refresh: () => void
+}
+
+function Batch({job:j, update, refresh}: BatchProps) {
+  const [status, setStatus] = useState('全部')
+  const [sku, setSku] = useState('')
+  const [changing, setChanging] = useState(false)
+  const rows: Row[] = j.items
+  const running = j.status === '运行中'
+  const paused = j.status === '已暂停'
+  const controllable = j.origin === 'batch' || !!j.retry_active
+  const canRetry = !!j.failed && ['失败','部分失败'].includes(j.status)
+  const failed = rows.filter(r => r.status === '失败')
+  const cancelled = rows.filter(r => r.status === '已取消').length
+  const finished = Number(j.done) + Number(j.failed) + cancelled
+  const outstanding = Math.max(0,j.total - finished)
+  const pct = (n:number) => (j.total ? n / j.total * 100 : 0)
+  const tabs: [string,number][] = [
+    ['全部',j.total],['已完成',j.done],['失败',j.failed],['未完成',outstanding],['已取消',cancelled]
+  ]
+  const filtered = rows.filter(r =>
+    (status === '全部' || status === r.status ||
+      (status === '未完成' && ['等待中','运行中'].includes(r.status))) &&
+    r.sku.toLowerCase().includes(sku.trim().toLowerCase()))
+  const control = (action:string, target?:string) => async () => {
+    setChanging(true)
+    try {
+      await update(action, target)()
+      if (action === 'retry') {
+        setStatus('全部')
+        setSku(target || '')
+      }
+    } finally {
+      setChanging(false)
+    }
+  }
+  const retryConfirm = (target?: string) =>
+    '仅重试' + (target ? ' ' + target + ' 的全部失败套次' : '本批次中的失败项') + '，保留已成功素材。' +
+    (j.mode === 'openai' ? '将提交给原模型，可能产生费用。' : '') + '确认继续？'
+  return (
+    <Card cls="cf-batch" title={'生成任务 #' + j.id} tools={
+      <><Tag>{j.status}</Tag><button className="bare" aria-label="刷新任务进度" title="刷新任务进度" onClick={refresh}>
+        <RefreshCw/></button></>}>
+      <div className="between cf-batch-title">
+        <span>{j.mode === 'offline' ? '离线规则' : '模型推理'} · {j.created_at}</span>
+        <b>成功 {j.done} / {j.total} 套</b>
+      </div>
+      <div className="cf-track" role="progressbar" aria-label="任务已结束条目"
+           aria-valuemax={j.total} aria-valuemin={0} aria-valuenow={finished}>
+        <i style={{width:pct(j.done)+'%'}}/>
+        <i style={{width:pct(j.failed)+'%'}}/>
+        <i style={{width:pct(cancelled)+'%'}}/>
+      </div>
+      <div className="between">
+        <small aria-live="polite">
+          {running || paused ? '剩余 ' + outstanding + ' 套' : '已结束 ' + finished + ' 套'}
+          {' · '}失败 {j.failed}{cancelled > 0 && ' · 已取消 ' + cancelled}
+        </small>
+        <small>{j.seed ? '初始化样例 · 未计时' : running || paused ? (paused ? '已暂停' : '自动更新中') : '耗时 ' + ms(j.elapsed_ms)}</small>
+      </div>
+      <div className="between cf-batch-actions">
+        <details className="cf-job-config">
+          <summary>批次参数</summary>
+          <div className="muted">
+            {j.config.template_name} · {j.config.platform} · {j.config.tone} · {j.config.style}
+            <br/>{j.config.model} · 每款 {j.config.count} 套 · 每段上限 {j.config.limit} 字
+            {j.config.audience && <div>目标人群　{j.config.audience}</div>}
+            {!!j.config.banned?.length && <div>额外禁用词　{j.config.banned.join('、')}</div>}
+          </div>
+        </details>
+        <div className="row">
+          {controllable && running && <Action disabled={changing} act={control('pause')}><Pause/>暂停</Action>}
+          {controllable && paused && <Action disabled={changing} act={control('resume')}><Play/>恢复</Action>}
+          {controllable && (running || paused) &&
+            <Action disabled={changing} ask="取消剩余任务？已生成内容会保留。" act={control('cancel')}><Square/>取消</Action>}
+          {canRetry && <Action disabled={changing} ask={retryConfirm()} act={control('retry')}>
+            <RefreshCw/>重试失败项
+          </Action>}
+          {!!j.done && <button className="primary" onClick={() => go('review',{job:j.id})}>
+            <CircleCheck/>审核本批
+          </button>}
+        </div>
+      </div>
+      <FlowTrace job={j}/>
+      {!!failed.length && <div className="cf-trouble">
+        <div>
+          <b>{new Set(failed.map(r => r.sku)).size} 款商品有失败记录</b>
+          <small>{canRetry ? nextAction(failed[0].error || '') : '任务结束后可检查失败原因和重试条件。'}</small>
+        </div>
+        <button onClick={() => {setStatus('失败');setSku('')}}>仅看失败</button>
+      </div>}
+      <div className="between cf-tools">
+        <div className="cf-filters" role="group" aria-label="按条目状态筛选">
+          {tabs.filter(([name,n]) => name === '全部' || n > 0 || name === status).map(([name,n]) =>
+            <button key={name} aria-pressed={status===name} onClick={() => setStatus(name)}>
+              {name} {n}
+            </button>)}
+        </div>
+        <input type="search" aria-label="搜索批次内 SKU" placeholder="搜索批次内 SKU"
+          value={sku} onChange={e => setSku(e.target.value)}/>
+      </div>
+      <Table key={status+'-'+sku} size={5} empty="没有匹配条目，请调整状态或 SKU"
+        cols={['SKU', '套次', '状态', '耗时', '结果']}
+        rows={filtered.map(r => [
+          <button className="link" title="在商品管理中核对资料" onClick={() => go('products',{sku:r.sku})}>{r.sku}</button>,
+          r.variant,
+          <><Tag>{r.status}</Tag>{r.attempts > 1 && <small>第 {r.attempts} 次</small>}</>,
+          j.seed || ['等待中','运行中'].includes(r.status) ? '—' : ms(r.elapsed_ms),
+          r.error ?
+            <div className="cf-failure">
+              <div>{r.error}</div>
+              <div className="row">
+                <button className="link" onClick={() => go('products',{sku:r.sku})}>核对资料</button>
+                {canRetry && r.status === '失败' &&
+                  <Action className="link" disabled={changing} title="重试该商品所有失败套次"
+                    ask={retryConfirm(r.sku)} act={control('retry',r.sku)}>重试</Action>}
+              </div>
+            </div>
+            : r.content_id ?
+              <button className="link" title={'素材 #' + r.content_id}
+                onClick={() => go('review',{job:j.id,id:r.content_id})}>预览</button> : '—'
+        ])}
+      />
+    </Card>
+  )
+}
+
 export function Studio() {
   const products = useLoad('products?size=10000'),
     templates = useLoad('templates'),
     engine = useLoad('engine')
-  const [ids, I] = useState<string[]>(param('skus').split(',').filter(Boolean)),
+  const [ids, I] = useState<string[]>([...new Set(param('skus').split(',').filter(Boolean))]),
     [query, Q] = useState(''),
     [cat, C] = useState(''),
     [picker, P] = useState(false)
@@ -53,9 +237,15 @@ export function Studio() {
     concurrency: 2,
   })
   const [current, J] = useState(Number(param('job'))),
-    [poll, R] = useState(true)
-  const jobs = useLoad('jobs', poll ? 1100 : 5000),
+    [poll, R] = useState(true),
+    [failedOnly, setFailedOnly] = useState(false)
+  const panel = useRef<HTMLDivElement>(null)
+  const jobs = useLoad('jobs', poll ? 900 : 5000),
     j = jobs.data?.find((a: Row) => a.id === current) || jobs.data?.[0]
+  useEffect(() => {
+    if (jobs.data) R(jobs.data.some((v:Row) => v.status === '运行中'))
+  }, [jobs.data])
+  const focusPanel = () => panel.current?.scrollIntoView({block:'start'})
   const items: Row[] = products.data?.items || [],
     chosen = items.filter((r) => ids.includes(r.sku))
   const visible = items.filter(
@@ -79,7 +269,9 @@ export function Studio() {
     )
   }
   const ctrl = (action: string, sku?: string) => async () => {
-    await api('jobs/' + j.id + '/' + action, sku ? { sku } : {})
+    const updated = await api('jobs/' + j.id + '/' + action, sku ? { sku } : {})
+    jobs.set((list:Row[]) => list.map(row => row.id === updated.id ? updated : row))
+    tell(({pause:'任务已暂停',resume:'任务已恢复',retry:'已提交失败项重试',cancel:'已取消剩余任务'} as Row)[action])
     jobs.refresh()
     R(true)
   }
@@ -97,7 +289,10 @@ export function Studio() {
       request_id: crypto.randomUUID(),
     })
     J(v.id)
+    setFailedOnly(false)
+    jobs.set((list:Row[] = []) => [v, ...list.filter(row => row.id !== v.id)])
     jobs.refresh()
+    if (window.innerWidth <= 1000) window.requestAnimationFrame(focusPanel)
     R(true)
     tell('批次 #' + v.id + ' 已创建')
   }
@@ -183,9 +378,12 @@ export function Studio() {
                   ? '将商品资料发送至已配置的模型服务，可能产生费用。'
                   : '使用本机规则组合已知商品事实，不发送资料，不消耗 Token。'}
               </p>
+              {(config.limit < 20 || config.limit > 2000 || !Number.isInteger(config.limit)) &&
+                <p className="danger">请展开模型设置，输入 20 至 2000 之间的整数字数上限。</p>}
               <Action
                 className="primary full"
-                disabled={!ids.length || !config.limit || ids.length > 500}
+                disabled={!ids.length || config.limit < 20 || config.limit > 2000 ||
+                  !Number.isInteger(config.limit) || ids.length > 500}
                 ask={mode ? '确认将所选资料交给已配置的模型推理并接受可能费用？' : ''}
                 act={start}
               >
@@ -194,109 +392,44 @@ export function Studio() {
               </Action>
             </Card>
           </div>
-          <div className="stack">
+          <div className="stack cf-task-column" ref={panel}>
             {jobs.wait || !j ? (
               <Card title="生成任务">{jobs.wait || <div className="empty">暂无任务，请先选择商品</div>}</Card>
             ) : (
               <>
-                <Card title={'生成任务 #' + j.id} tools={<Tag>{j.status}</Tag>}>
-                  <div className="between">
-                    <span>
-                      {j.mode === 'offline' ? '离线规则' : '模型推理'} · {j.created_at}
-                    </span>
-                    <b>
-                      {j.done} / {j.total} 套
-                    </b>
-                  </div>
-                  <progress max={j.total} value={j.done + j.failed} />
-                  <div className="between">
-                    <small>
-                      {j.seed ? '初始化样例 · 未计时' : '耗时 ' + ms(j.elapsed_ms)} · 失败 {j.failed}
-                    </small>
-                    <div className="row">
-                      {j.origin === 'batch' && j.status === '运行中' && (
-                        <Action act={ctrl('pause')}>
-                          <Pause />
-                          暂停
-                        </Action>
-                      )}
-                      {j.status === '已暂停' && (
-                        <Action act={ctrl('resume')}>
-                          <Play />
-                          恢复
-                        </Action>
-                      )}
-                      {j.origin === 'batch' && ['运行中', '已暂停'].includes(j.status) && (
-                        <Action ask="取消剩余任务？已生成内容会保留。" act={ctrl('cancel')}>
-                          <Square />
-                          取消
-                        </Action>
-                      )}
-                      {!!j.failed && ['失败', '部分失败'].includes(j.status) && (
-                        <Action act={ctrl('retry')}>
-                          <RefreshCw />
-                          重试失败项
-                        </Action>
-                      )}
-                      {!!j.done && (
-                        <button className="primary" onClick={() => go('review', { job: j.id })}>
-                          <CircleCheck />
-                          审核本批
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <Table
-                    size={5}
-                    cols={['SKU', '套次', '状态', '耗时', '结果']}
-                    rows={j.items.map((r: Row) => [
-                      r.sku,
-                      r.variant,
-                      <Tag>{r.status}</Tag>,
-                      j.seed ? '—' : ms(r.elapsed_ms),
-                      r.error ? (
-                        <div className="issues">
-                          {r.error}
-                          <Action className="link" act={ctrl('retry', r.sku)}>
-                            重试
-                          </Action>
-                        </div>
-                      ) : r.content_id ? (
-                        <button
-                          className="link"
-                          onClick={() => go('review', { job: j.id, id: r.content_id })}
-                        >
-                          预览
-                        </button>
-                      ) : (
-                        '—'
-                      ),
-                    ])}
-                  />
-                </Card>
+                <Batch key={j.id} job={j} update={ctrl} refresh={jobs.refresh}/>
                 <Card
                   title="历史批次"
                   tools={
-                    <button className="link" onClick={() => go('flows', { kind: 'A' })}>
-                      工作流记录 →
-                    </button>
+                    <>
+                      <label className="cf-history-filter">
+                        <input type="checkbox" checked={failedOnly} onChange={e => setFailedOnly(e.target.checked)}/>
+                        仅看有失败项的批次
+                      </label>
+                      <button className="link" onClick={() => go('flows', { kind: j.flow_kind || 'A' })}>
+                        工作流记录 →
+                      </button>
+                    </>
                   }
                 >
                   <Table
                     size={5}
+                    key={String(failedOnly)}
+                    empty="暂无失败批次"
                     cols={['批次', '创建时间', '成功 / 总数', '状态']}
-                    rows={jobs.data.map((r: Row) => [
+                    rows={jobs.data.filter((r:Row) => !failedOnly || r.failed > 0).map((r: Row) => [
                       <button
                         className="link"
+                        aria-current={r.id === j.id ? 'true' : undefined}
                         onClick={() => {
                           J(r.id)
-                          R(false)
+                          focusPanel()
                         }}
                       >
                         #{r.id}
                       </button>,
                       r.created_at,
-                      r.done + ' / ' + r.total,
+                      <>{r.done + ' / ' + r.total}{!!r.failed && <small className="danger">{r.failed} 套失败</small>}</>,
                       <Tag>{r.status}</Tag>,
                     ])}
                   />

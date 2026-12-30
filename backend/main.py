@@ -15,7 +15,7 @@ async def lifespan(app):
         content.recover()
     yield
 
-app=FastAPI(title='商流 CommerceFlow',version='1.1.0',lifespan=lifespan)
+app=FastAPI(title='商流 CommerceFlow',version='1.2.0',lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=['127.0.0.1','localhost','api','host.docker.internal','testserver','[::1]'])
 active=0
 resetting=False

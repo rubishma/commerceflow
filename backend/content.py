@@ -23,6 +23,8 @@ MODEL_SLOTS = threading.BoundedSemaphore(4)
 
 def init(c):
     init_store(c)
+    if "flow_id" not in {r[1] for r in c.execute("PRAGMA table_info(jobs)")}:
+        c.execute("ALTER TABLE jobs ADD COLUMN flow_id INTEGER")
     # 兼容旧库。任务中心接手重试时仍保留原流程编号，避免两个入口重复执行。
     if "retry_active" not in {r[1] for r in c.execute("PRAGMA table_info(jobs)")}:
         c.execute("ALTER TABLE jobs ADD COLUMN retry_active INTEGER NOT NULL DEFAULT 0")
@@ -69,6 +71,11 @@ def details(c, jid):
     cfg = json.loads(result["config"])
     cfg["template_name"] = cfg.pop("template")["name"]
     items = [dict(i) for i in c.execute("SELECT * FROM job_items WHERE job_id=? ORDER BY id", (jid,))]
+    if not result["flow_id"] and result["origin"].startswith("flow:"):
+        result["flow_id"] = int(result["origin"].split(":")[1])
+    if result["flow_id"]:
+        flow = c.execute("SELECT kind FROM flow_runs WHERE id=?", (result["flow_id"],)).fetchone()
+        result["flow_kind"] = flow[0] if flow else None
     result.update(config=cfg, items=items, total=len(items),
                   done=sum(i["status"] == "已完成" for i in items),
                   failed=sum(i["status"] == "失败" for i in items))
@@ -264,6 +271,8 @@ def batch(jid):
             cfg = json.loads(row["config"])
             items = c.execute("SELECT * FROM job_items WHERE job_id=? AND status='等待中'", (jid,)).fetchall()
         run_id = flows.new_run("A", dict(skus=list(dict.fromkeys(i["sku"] for i in items))))
+        with db.connect() as c:
+            c.execute("UPDATE jobs SET flow_id=? WHERE id=?", (run_id, jid))
         with ThreadPoolExecutor(max_workers=cfg["concurrency"]) as pool:
             times = list(pool.map(lambda i: run_item(jid, i, cfg, row["mode"]), items))
         with db.connect() as c:

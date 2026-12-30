@@ -1,0 +1,153 @@
+/* 商品与 Excel 导入，限定在相应容器内。 */
+.cf-ingest .upload:focus-within {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.cf-ingest .upload b {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.cf-ingest .cf-compact {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  padding: 9px 13px;
+  margin-block: 11px;
+}
+.cf-compact span { margin-left: auto; }
+.cf-compact svg { width: 20px; height: 20px; }
+.cf-trial, .cf-receipt, .cf-import-error {
+  color: #305c51;
+  background: #f0f7f3;
+  border-radius: 9px;
+  padding: 10px 14px;
+  font-size: 13px;
+}
+.cf-import-error {
+  margin-top: 10px;
+  color: #a43b28;
+  background: #fdf0eb;
+  overflow-wrap: anywhere;
+}
+.cf-trial button { min-height: 31px; padding: 5px 9px; }
+.cf-mapping { margin-top: 10px; }
+.cf-mapping summary { padding-top: 9px; }
+.cf-mapping fieldset { min-width: 0; border: none; padding: 0; }
+.cf-counts { margin-block: 8px; }
+.cf-preview { min-width: 0; }
+.cf-preview .tablewrap { margin-top: 10px; max-height: min(38dvh,400px); }
+.cf-preview th { position: sticky; top: 0; z-index: 2; }
+.cf-preview th,.cf-preview td { padding: 9px 11px; vertical-align: top; }
+.cf-preview .issues {
+  max-width: 360px;
+  min-width: 178px;
+  overflow-wrap: anywhere;
+}
+.cf-preview .issues>div+div { margin-top: 3px; }
+.cf-check-controls { padding: 9px 0 2px; font-size: 12px; }
+.cf-check-controls .search { flex: 1 1 220px; max-width: 320px; }
+.cf-groups { gap: 4px; }
+.cf-groups button {
+  color: var(--muted);
+  border-color: transparent;
+  background: #f6f8f7;
+  padding: 6px 10px;
+  min-height: 32px;
+}
+.cf-groups button[aria-pressed=true] {
+  background: #e6f3ed;
+  color: #0b654d;
+  font-weight: 600;
+  border-color: #a7cec0;
+}
+.cf-result {
+  background: #e8f4ee;
+  color: #126047;
+  padding: 3px 7px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 5px;
+  display: inline-block;
+}
+.cf-result.block { color: #a23120; background: #fdece6; }
+.cf-result.warn, .cf-low { color: #924619; background: #fff1df; }
+.cf-low { padding: 3px 7px; border-radius: 5px; }
+.cf-item,.cf-val {
+  display: block;
+  max-width: 230px;
+  white-space: normal;
+  min-width: 114px;
+  overflow-wrap: anywhere;
+}
+.cf-line { margin: 0; border: none; }
+.cf-line summary { color: var(--green); padding: 0; }
+.cf-line dl { margin: 7px 0 0; width: 240px; }
+.cf-line dl div {
+  display: grid;
+  grid-template-columns: 84px minmax(0,1fr);
+  gap: 6px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cf-line dt { color: var(--muted); }
+.cf-line dd { margin: 0; }
+.cf-commit {
+  z-index: 4;
+  margin-top: 10px;
+  padding: 12px 0;
+  font-size: 13px;
+}
+.cf-commit>div:first-child { flex: 1 1 380px; }
+.cf-commit small, .cf-batch small, .cf-receipt small { margin-top: 4px; }
+.cf-selection p { margin-top: 0; }
+.cf-selection .tablewrap { max-height: 48dvh; }
+.cf-selection button + button { margin-left: 4px; }
+.cf-receipt { margin-bottom: 15px; }
+.cf-batch {
+  margin-top: 15px;
+  padding: 10px 12px;
+  background: #f6f8f7;
+  border-radius: 9px;
+}
+.cf-batch.has-selection { background: #edf7f2; }
+.cf-batch.has-selection b { color: var(--green); }
+.cf-products tbody tr:has(input:checked) td { background: #f0f9f5; }
+.cf-products table :is(td,th):nth-child(n+5):nth-child(-n+7) { text-align: right; }
+.cf-products table :is(td,th):nth-child(2),
+.cf-products table :is(td,th):nth-child(4) {
+  min-width: 119px;
+  max-width: 220px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cf-products td:last-child,.cf-products th:last-child {
+  position: sticky;
+  right: 0;
+  background-color: white;
+  box-shadow: -1px 0 var(--line);
+}
+.cf-products th:last-child { background-color: #f4f7f6; }
+.cf-pages { margin-top: 16px; font-size: 12px; color: var(--muted); }
+.cf-pages .pager { margin-top: 0; }
+.cf-pages select { font-size: 12px; padding: 4px 6px; min-height: 28px; }
+@media (max-width: 670px){
+  .cf-ingest .cf-compact { padding: 8px; }
+  .cf-ingest .cf-compact span { margin-left: 0; }
+  .cf-ingest .cf-samples .row { gap: 6px; }
+  .cf-samples button, .cf-groups button { padding: 5px 6px; font-size: 12px; }
+  .cf-trial { padding: 9px 10px; }
+  .cf-preview .tablewrap { max-height: 42dvh; }
+  .cf-preview th,.cf-preview td { padding: 8px; }
+  .cf-preview .issues { min-width: 155px; }
+  .cf-preview table :is(td,th):first-child { position: sticky; left: 0; background: #f5f9f7; }
+  .cf-preview table th:first-child { z-index: 3; }
+  .cf-check-controls .search { max-width: 100%; }
+  .cf-batch,.cf-receipt { padding: 10px; }
+  .cf-commit { position: static; padding-bottom: 0; }
+  .cf-pages { gap: 9px; }
+  .cf-pages .pager { gap: 5px; }
+}
+
