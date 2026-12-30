@@ -1,0 +1,316 @@
+{
+  "name": "商流 A · 商品批量内容生成",
+  "nodes": [
+    {
+      "name": "手动开始",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "id": "08d8954f-deef-5760-a3c6-dbf1563261d1",
+      "parameters": {},
+      "position": [
+        0,
+        200
+      ],
+      "notes": "请先启动商流。使用虚拟数据，默认离线。"
+    },
+    {
+      "name": "运行参数",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "id": "f551a794-5207-5c55-a410-d977f5c34f55",
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"base\": \"http://127.0.0.1:8765\",\n  \"payload\": {}\n}",
+        "options": {}
+      },
+      "position": [
+        230,
+        200
+      ],
+      "notes": "base 为商流地址，payload 配置商品 SKU 列表。Docker 同网络使用 http://api:8765。"
+    },
+    {
+      "name": "创建执行记录",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "12f5771a-7519-5f3a-bc2c-e01ddc7ab7c9",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.base }}/api/flows/n8n/A/start",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.payload }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "position": [
+        460,
+        200
+      ],
+      "notes": "仅创建记录，不做业务处理。将返回的 id 传给下一个节点。"
+    },
+    {
+      "name": "01 读取商品数据",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "29ee4892-93f3-5c2f-9fa3-6464fdc1eba3",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/A/{{ $json.id }}/steps/1",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        690,
+        200
+      ],
+      "notes": "执行第 1 步「读取商品数据」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "02 校验商品资料",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "060b46cd-d336-507b-aca2-efac9b2c604d",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/A/{{ $json.id }}/steps/2",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        920,
+        200
+      ],
+      "notes": "执行第 2 步「校验商品资料」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "03 提取商品特征",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "0acb8bbe-ce9b-5858-9abe-d62a93222480",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/A/{{ $json.id }}/steps/3",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1150,
+        200
+      ],
+      "notes": "执行第 3 步「提取商品特征」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "04 生成结构化内容",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "22e341b9-c0f6-504b-a967-465ce7fb82f7",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/A/{{ $json.id }}/steps/4",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1380,
+        200
+      ],
+      "notes": "执行第 4 步「生成结构化内容」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "05 校验输出格式",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "41f7be96-1d16-5d77-aa64-9b7ef907cd2f",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/A/{{ $json.id }}/steps/5",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1610,
+        200
+      ],
+      "notes": "执行第 5 步「校验输出格式」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "06 检查内容质量",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "eb09538e-dbe6-526e-a268-5792233e605d",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/A/{{ $json.id }}/steps/6",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1840,
+        200
+      ],
+      "notes": "执行第 6 步「检查内容质量」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "07 写入待审核队列",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "471aaf88-210b-52b2-bd52-5463cf119058",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/A/{{ $json.id }}/steps/7",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        2070,
+        200
+      ],
+      "notes": "执行第 7 步「写入待审核队列」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "08 汇总生成结果",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "8e7296b0-ce6d-5b22-8619-0a6dfde62cf5",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/A/{{ $json.id }}/steps/8",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        2300,
+        200
+      ],
+      "notes": "执行第 8 步「汇总生成结果」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    }
+  ],
+  "connections": {
+    "手动开始": {
+      "main": [
+        [
+          {
+            "node": "运行参数",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "运行参数": {
+      "main": [
+        [
+          {
+            "node": "创建执行记录",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "创建执行记录": {
+      "main": [
+        [
+          {
+            "node": "01 读取商品数据",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01 读取商品数据": {
+      "main": [
+        [
+          {
+            "node": "02 校验商品资料",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 校验商品资料": {
+      "main": [
+        [
+          {
+            "node": "03 提取商品特征",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 提取商品特征": {
+      "main": [
+        [
+          {
+            "node": "04 生成结构化内容",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 生成结构化内容": {
+      "main": [
+        [
+          {
+            "node": "05 校验输出格式",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "05 校验输出格式": {
+      "main": [
+        [
+          {
+            "node": "06 检查内容质量",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "06 检查内容质量": {
+      "main": [
+        [
+          {
+            "node": "07 写入待审核队列",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "07 写入待审核队列": {
+      "main": [
+        [
+          {
+            "node": "08 汇总生成结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

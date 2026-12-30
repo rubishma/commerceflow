@@ -1,0 +1,17 @@
+*
+!Dockerfile
+!requirements.txt
+!frontend/
+!backend/
+!scripts/
+!data/
+!assets/
+!screenshots/
+!workflows/
+**/node_modules
+**/__pycache__
+**/dist
+**/.env*
+**/*.db*
+**/*.log
+

@@ -1,0 +1,258 @@
+{
+  "name": "商流 E · 商品库存预警",
+  "nodes": [
+    {
+      "name": "手动开始",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "id": "7a0ca33a-4fb2-5ab6-9026-eca81106a41e",
+      "parameters": {},
+      "position": [
+        0,
+        200
+      ],
+      "notes": "请先启动商流。使用虚拟数据，默认离线。"
+    },
+    {
+      "name": "运行参数",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "id": "793d261f-c0cc-5f6c-9201-2f24c476367d",
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"base\": \"http://127.0.0.1:8765\",\n  \"payload\": {\n    \"days\": 7\n  }\n}",
+        "options": {}
+      },
+      "position": [
+        230,
+        200
+      ],
+      "notes": "base 为商流地址，payload 配置销量回看天数。Docker 同网络使用 http://api:8765。"
+    },
+    {
+      "name": "创建执行记录",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "cd2fc363-7d1c-516b-8d0d-a92fcb4323b4",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.base }}/api/flows/n8n/E/start",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.payload }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "position": [
+        460,
+        200
+      ],
+      "notes": "仅创建记录，不做业务处理。将返回的 id 传给下一个节点。"
+    },
+    {
+      "name": "01 读取库存与销量",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "5f82f5a5-882a-523b-9b71-16af16b5bb31",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/E/{{ $json.id }}/steps/1",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        690,
+        200
+      ],
+      "notes": "执行第 1 步「读取库存与销量」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "02 计算日均销量",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "5dd4bc65-7a91-51dd-8db0-2eea14d672f9",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/E/{{ $json.id }}/steps/2",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        920,
+        200
+      ],
+      "notes": "执行第 2 步「计算日均销量」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "03 估算可售天数",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "b60ad2a2-9021-5726-a36f-d4948ebdee75",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/E/{{ $json.id }}/steps/3",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1150,
+        200
+      ],
+      "notes": "执行第 3 步「估算可售天数」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "04 筛选库存异常",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "c69c1a21-849f-55ce-b69b-adefa82120d6",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/E/{{ $json.id }}/steps/4",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1380,
+        200
+      ],
+      "notes": "执行第 4 步「筛选库存异常」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "05 编写补货建议",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "1337ba36-60d6-59e8-8120-94ee551b2f67",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/E/{{ $json.id }}/steps/5",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1610,
+        200
+      ],
+      "notes": "执行第 5 步「编写补货建议」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "06 发布库存清单",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "7e3853e3-0942-520c-84c3-751e48cbd811",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/E/{{ $json.id }}/steps/6",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1840,
+        200
+      ],
+      "notes": "执行第 6 步「发布库存清单」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    }
+  ],
+  "connections": {
+    "手动开始": {
+      "main": [
+        [
+          {
+            "node": "运行参数",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "运行参数": {
+      "main": [
+        [
+          {
+            "node": "创建执行记录",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "创建执行记录": {
+      "main": [
+        [
+          {
+            "node": "01 读取库存与销量",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01 读取库存与销量": {
+      "main": [
+        [
+          {
+            "node": "02 计算日均销量",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 计算日均销量": {
+      "main": [
+        [
+          {
+            "node": "03 估算可售天数",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 估算可售天数": {
+      "main": [
+        [
+          {
+            "node": "04 筛选库存异常",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 筛选库存异常": {
+      "main": [
+        [
+          {
+            "node": "05 编写补货建议",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "05 编写补货建议": {
+      "main": [
+        [
+          {
+            "node": "06 发布库存清单",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

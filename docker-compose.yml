@@ -1,0 +1,41 @@
+name: commerceflow
+services:
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:${CF_WEB_PORT:-8765}:8765"
+    environment:
+      CF_AI_MODE: ${CF_AI_MODE:-offline}
+      CF_AI_URL: ${CF_AI_URL:-}
+      CF_AI_MODEL: ${CF_AI_MODEL:-}
+      CF_AI_MODELS: ${CF_AI_MODELS:-}
+      CF_AI_KEY: ${CF_AI_KEY:-}
+      CF_AI_CHECK: ${CF_AI_CHECK:-0}
+    volumes:
+      - app_data:/app/work
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request;urllib.request.urlopen('http://127.0.0.1:8765/api/health',timeout=5)"]
+      interval: 15s
+      timeout: 7s
+      retries: 5
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.50.21
+    profiles: [automation]
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      GENERIC_TIMEZONE: Asia/Shanghai
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./workflows:/files:ro
+volumes:
+  app_data:
+  n8n_data:
+
+

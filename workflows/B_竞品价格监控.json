@@ -1,0 +1,258 @@
+{
+  "name": "商流 B · 竞品价格监控",
+  "nodes": [
+    {
+      "name": "手动开始",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "id": "c180d3d5-78e7-55bd-a6e2-11c0011cd0b7",
+      "parameters": {},
+      "position": [
+        0,
+        200
+      ],
+      "notes": "请先启动商流。使用虚拟数据，默认离线。"
+    },
+    {
+      "name": "运行参数",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "id": "02810746-3821-5056-baee-50e1c2b16283",
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"base\": \"http://127.0.0.1:8765\",\n  \"payload\": {\n    \"threshold\": 15\n  }\n}",
+        "options": {}
+      },
+      "position": [
+        230,
+        200
+      ],
+      "notes": "base 为商流地址，payload 配置采集记录、涨跌阈值（%）。Docker 同网络使用 http://api:8765。"
+    },
+    {
+      "name": "创建执行记录",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "7d793831-9801-5211-8d90-87ea60a6814d",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.base }}/api/flows/n8n/B/start",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.payload }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "position": [
+        460,
+        200
+      ],
+      "notes": "仅创建记录，不做业务处理。将返回的 id 传给下一个节点。"
+    },
+    {
+      "name": "01 读取竞品快照",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "281a1229-dd7b-55e6-b4c0-4b4acd87279a",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/B/{{ $json.id }}/steps/1",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        690,
+        200
+      ],
+      "notes": "执行第 1 步「读取竞品快照」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "02 匹配历史价格",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "56d0b454-840e-5a9f-8bb3-5f09e2da3e77",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/B/{{ $json.id }}/steps/2",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        920,
+        200
+      ],
+      "notes": "执行第 2 步「匹配历史价格」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "03 计算价格变化",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "1cd12aeb-4b36-59ec-8049-26c70b7fe14a",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/B/{{ $json.id }}/steps/3",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1150,
+        200
+      ],
+      "notes": "执行第 3 步「计算价格变化」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "04 筛选异常商品",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "6eee07a3-42b9-5422-8187-056f990a1205",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/B/{{ $json.id }}/steps/4",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1380,
+        200
+      ],
+      "notes": "执行第 4 步「筛选异常商品」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "05 编写竞品报告",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "c0944d4d-e68b-5379-bca9-b1e057b68036",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/B/{{ $json.id }}/steps/5",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1610,
+        200
+      ],
+      "notes": "执行第 5 步「编写竞品报告」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "06 发布变价提醒",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "67e06281-b5a8-5892-94d5-9982df0a7876",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/B/{{ $json.id }}/steps/6",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1840,
+        200
+      ],
+      "notes": "执行第 6 步「发布变价提醒」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    }
+  ],
+  "connections": {
+    "手动开始": {
+      "main": [
+        [
+          {
+            "node": "运行参数",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "运行参数": {
+      "main": [
+        [
+          {
+            "node": "创建执行记录",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "创建执行记录": {
+      "main": [
+        [
+          {
+            "node": "01 读取竞品快照",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01 读取竞品快照": {
+      "main": [
+        [
+          {
+            "node": "02 匹配历史价格",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 匹配历史价格": {
+      "main": [
+        [
+          {
+            "node": "03 计算价格变化",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 计算价格变化": {
+      "main": [
+        [
+          {
+            "node": "04 筛选异常商品",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 筛选异常商品": {
+      "main": [
+        [
+          {
+            "node": "05 编写竞品报告",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "05 编写竞品报告": {
+      "main": [
+        [
+          {
+            "node": "06 发布变价提醒",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

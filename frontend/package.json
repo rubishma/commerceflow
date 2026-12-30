@@ -1,0 +1,28 @@
+{
+  "name": "commerceflow",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "dev": "vite",
+    "test": "node --test model.test.mjs",
+    "format": "prettier --write --no-semi --single-quote --print-width 110 src"
+  },
+  "dependencies": {
+    "@radix-ui/react-dialog": "^1.1.10",
+    "echarts": "^6.0.0",
+    "lucide-react": "^0.546.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "prettier": "^3.6.2",
+    "typescript": "~5.9.3",
+    "vite": "^7.1.6"
+  }
+}

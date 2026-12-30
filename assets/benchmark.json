@@ -1,0 +1,42 @@
+{
+  "started": "2026-12-29T22:00:57+08:00",
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu_threads": 16,
+  "python": "3.13.15",
+  "sqlite": "3.50.4",
+  "fastapi": "0.170.1",
+  "openpyxl": "3.1.5",
+  "mode": "offline",
+  "ai_calls": 0,
+  "concurrency": 4,
+  "count_per_sku": 1,
+  "rows": [
+    {
+      "skus": 10,
+      "completed": 10,
+      "failed": 0,
+      "job_ms": 119,
+      "wall_ms": 195,
+      "review_and_export_ms": 23,
+      "xlsx_bytes": 9312
+    },
+    {
+      "skus": 100,
+      "completed": 100,
+      "failed": 0,
+      "job_ms": 1217,
+      "wall_ms": 1277,
+      "review_and_export_ms": 94,
+      "xlsx_bytes": 35397
+    },
+    {
+      "skus": 320,
+      "completed": 320,
+      "failed": 0,
+      "job_ms": 3942,
+      "wall_ms": 4026,
+      "review_and_export_ms": 247,
+      "xlsx_bytes": 97975
+    }
+  ]
+}

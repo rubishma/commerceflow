@@ -1,0 +1,15 @@
+/.venv/
+/work/
+/outputs/
+/.env
+*.db*
+*.sqlite*
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+frontend/dist/
+~$*
+*.log
+CommerceFlow-*/
+

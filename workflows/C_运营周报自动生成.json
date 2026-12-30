@@ -1,0 +1,258 @@
+{
+  "name": "商流 C · 运营周报自动生成",
+  "nodes": [
+    {
+      "name": "手动开始",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "id": "86ee3dfb-4a45-589e-8841-5743fb5203a9",
+      "parameters": {},
+      "position": [
+        0,
+        200
+      ],
+      "notes": "请先启动商流。使用虚拟数据，默认离线。"
+    },
+    {
+      "name": "运行参数",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "id": "0a171dd6-981f-5276-8efc-908ef1ad771f",
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"base\": \"http://127.0.0.1:8765\",\n  \"payload\": {}\n}",
+        "options": {}
+      },
+      "position": [
+        230,
+        200
+      ],
+      "notes": "base 为商流地址，payload 配置起止日期。Docker 同网络使用 http://api:8765。"
+    },
+    {
+      "name": "创建执行记录",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "144b9171-7c7a-54b4-85c2-e0f434cf64a2",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.base }}/api/flows/n8n/C/start",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.payload }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "position": [
+        460,
+        200
+      ],
+      "notes": "仅创建记录，不做业务处理。将返回的 id 传给下一个节点。"
+    },
+    {
+      "name": "01 读取经营数据",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "8229c78a-bb2c-5134-b7a0-112bf2fefc69",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/C/{{ $json.id }}/steps/1",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        690,
+        200
+      ],
+      "notes": "执行第 1 步「读取经营数据」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "02 汇总成交与排名",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "c8e3556c-44cb-5a9b-a4bd-345bd3477ba8",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/C/{{ $json.id }}/steps/2",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        920,
+        200
+      ],
+      "notes": "执行第 2 步「汇总成交与排名」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "03 计算环比变化",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "1f73fc99-7681-54a2-a237-e0dc9cee91b4",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/C/{{ $json.id }}/steps/3",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1150,
+        200
+      ],
+      "notes": "执行第 3 步「计算环比变化」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "04 识别经营异常",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "c0357b7b-a066-5cfb-852d-841ca258cb8c",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/C/{{ $json.id }}/steps/4",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1380,
+        200
+      ],
+      "notes": "执行第 4 步「识别经营异常」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "05 生成运营分析",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "1f9f7f04-09e0-5921-98b8-b8736e978fe9",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/C/{{ $json.id }}/steps/5",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1610,
+        200
+      ],
+      "notes": "执行第 5 步「生成运营分析」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "06 保存运营周报",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "88cd2f9a-467d-5d3f-aad4-d0e895473a41",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/C/{{ $json.id }}/steps/6",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1840,
+        200
+      ],
+      "notes": "执行第 6 步「保存运营周报」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    }
+  ],
+  "connections": {
+    "手动开始": {
+      "main": [
+        [
+          {
+            "node": "运行参数",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "运行参数": {
+      "main": [
+        [
+          {
+            "node": "创建执行记录",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "创建执行记录": {
+      "main": [
+        [
+          {
+            "node": "01 读取经营数据",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01 读取经营数据": {
+      "main": [
+        [
+          {
+            "node": "02 汇总成交与排名",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 汇总成交与排名": {
+      "main": [
+        [
+          {
+            "node": "03 计算环比变化",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 计算环比变化": {
+      "main": [
+        [
+          {
+            "node": "04 识别经营异常",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 识别经营异常": {
+      "main": [
+        [
+          {
+            "node": "05 生成运营分析",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "05 生成运营分析": {
+      "main": [
+        [
+          {
+            "node": "06 保存运营周报",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

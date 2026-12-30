@@ -1,0 +1,287 @@
+{
+  "name": "商流 D · 内容审核与重新生成",
+  "nodes": [
+    {
+      "name": "手动开始",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "id": "be77c577-877a-51ec-a68d-82ca9937c593",
+      "parameters": {},
+      "position": [
+        0,
+        200
+      ],
+      "notes": "请先启动商流。使用虚拟数据，默认离线。"
+    },
+    {
+      "name": "运行参数",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "id": "4cac375a-1023-5ed6-b393-7df43a78a146",
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"base\": \"http://127.0.0.1:8765\",\n  \"payload\": {}\n}",
+        "options": {}
+      },
+      "position": [
+        230,
+        200
+      ],
+      "notes": "base 为商流地址，payload 配置已驳回的内容 ID 列表。Docker 同网络使用 http://api:8765。"
+    },
+    {
+      "name": "创建执行记录",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "04e61925-9211-511f-a828-433f79cc9056",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.base }}/api/flows/n8n/D/start",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.payload }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "position": [
+        460,
+        200
+      ],
+      "notes": "仅创建记录，不做业务处理。将返回的 id 传给下一个节点。"
+    },
+    {
+      "name": "01 读取已驳回内容",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "a2af35d4-466f-5196-9e50-64e8a08b246e",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/D/{{ $json.id }}/steps/1",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        690,
+        200
+      ],
+      "notes": "执行第 1 步「读取已驳回内容」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "02 获取驳回原因",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "c0364cea-5aa3-53bc-af78-58f0427536ea",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/D/{{ $json.id }}/steps/2",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        920,
+        200
+      ],
+      "notes": "执行第 2 步「获取驳回原因」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "03 加载商品事实",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "25f63d2a-8d80-59ee-9fb7-fdd8a31292dc",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/D/{{ $json.id }}/steps/3",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1150,
+        200
+      ],
+      "notes": "执行第 3 步「加载商品事实」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "04 调整生成指令",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "bc77da94-17cf-5e3e-b91c-5fdab5926266",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/D/{{ $json.id }}/steps/4",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1380,
+        200
+      ],
+      "notes": "执行第 4 步「调整生成指令」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "05 重新生成内容",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "a9d8f46e-e366-58c2-bb42-637fad82203b",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/D/{{ $json.id }}/steps/5",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1610,
+        200
+      ],
+      "notes": "执行第 5 步「重新生成内容」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "06 复检格式与质量",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "c1d2b61f-d961-5735-833c-3e50f658ea75",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/D/{{ $json.id }}/steps/6",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        1840,
+        200
+      ],
+      "notes": "执行第 6 步「复检格式与质量」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    },
+    {
+      "name": "07 提交人工复核",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "312ad452-07ce-5f7d-9a7e-99ea4e038bf4",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/D/{{ $json.id }}/steps/7",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        2070,
+        200
+      ],
+      "notes": "执行第 7 步「提交人工复核」，只传递运行编号，完整中间结果保存在本机。失败时停止后续节点。"
+    }
+  ],
+  "connections": {
+    "手动开始": {
+      "main": [
+        [
+          {
+            "node": "运行参数",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "运行参数": {
+      "main": [
+        [
+          {
+            "node": "创建执行记录",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "创建执行记录": {
+      "main": [
+        [
+          {
+            "node": "01 读取已驳回内容",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01 读取已驳回内容": {
+      "main": [
+        [
+          {
+            "node": "02 获取驳回原因",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 获取驳回原因": {
+      "main": [
+        [
+          {
+            "node": "03 加载商品事实",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 加载商品事实": {
+      "main": [
+        [
+          {
+            "node": "04 调整生成指令",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 调整生成指令": {
+      "main": [
+        [
+          {
+            "node": "05 重新生成内容",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "05 重新生成内容": {
+      "main": [
+        [
+          {
+            "node": "06 复检格式与质量",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "06 复检格式与质量": {
+      "main": [
+        [
+          {
+            "node": "07 提交人工复核",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}
