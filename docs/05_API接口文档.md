@@ -1,5 +1,7 @@
 # API 接口文档
 
+**v1.3 接口补充**　demo.bat 端口为 18763。health 增加 version、instance，仅供本地版本与目录识别。jobs 提供 flow_id、flow_kind，历史无关联时允许缺失。正式复制走 GET /api/contents/{id}/approved?version=版本号。流程执行可传 Idempotency-Key，节点请求应保持一致。metrics 返回 timing_gaps 批次号列表及 measured_ms 完整子集合计，缺计时则 elapsed、avg、saved 返回 null。
+
 默认服务 `http://127.0.0.1:8765`。下表的相对路径统一加 `/api`。运行后可读 [OpenAPI JSON](http://127.0.0.1:8765/openapi.json) 或 [交互文档](http://127.0.0.1:8765/docs)。离线时交互文档的外部静态资源可能不可用，业务界面和原始 JSON 可独立使用。
 
 除下载和表单导入，接口按 UTF-8 JSON 交换。动态路径中的 `id` 取接口返回的整数。页面写请求需同源。服务不提供用户鉴权，仅供回环地址和受控本地容器网络使用。启动前确认 `CF_AI_MODE=offline`，避免测试时误用模型。服务端读取模型配置，前端请求体不含密钥。

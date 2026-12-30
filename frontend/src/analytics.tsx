@@ -415,17 +415,36 @@ export function Metrics() {
                 [
                   '预估节省工时',
                   fmt(d.saved, ' h'),
-                  d.baseline.minutes ? '人工 ' + d.baseline.minutes + ' 分钟 / 套' : '尚未设置人工基准',
+                  d.timing_gaps?.length
+                    ? '计时不完整，暂停估算'
+                    : d.baseline.minutes
+                      ? '人工 ' + d.baseline.minutes + ' 分钟 / 套'
+                      : '尚未设置人工基准',
                   Clock3,
                 ],
               ]}
             />
+            {!!d.timing_gaps?.length && (
+              <Card title="计时不完整，暂停估算">
+                <p>
+                  以下批次有中断、零耗时或升级前的历史记录。重试无法补回丢失的时间。为避免高估，累计、均值和节省工时均留空。
+                </p>
+                <div className="row">
+                  {d.timing_gaps.map((id: number) => (
+                    <button key={id} onClick={() => go('studio', { job: id })}>
+                      查看 #{id}
+                    </button>
+                  ))}
+                  <small>仅完整批次合计 {ms(d.measured_ms)}，图表排除计时不全的批次。</small>
+                </div>
+              </Card>
+            )}
             <div className="split">
               <Card title="批次耗时" tools={<Tag>实际执行</Tag>}>
                 <Trend
                   bar
                   rows={d.jobs
-                    .filter((x: Row) => x.elapsed_ms)
+                    .filter((x: Row) => x.timed)
                     .slice(0, 12)
                     .reverse()
                     .map((x: Row) => ({ name: '#' + x.id, ms: x.elapsed_ms }))}
@@ -471,15 +490,19 @@ export function Metrics() {
                   r.mode === 'offline' ? '离线规则' : '模型推理',
                   r.done + ' / ' + r.total,
                   r.failed,
-                  ms(r.elapsed_ms),
+                  r.timed
+                    ? ms(r.elapsed_ms)
+                    : ['运行中', '已暂停'].includes(r.status)
+                      ? '尚未结束'
+                      : '计时不全',
                   <Tag>{r.status}</Tag>,
                 ])}
               />
               <details open>
                 <summary>计算口径与限制 · 已排除 {d.samples} 套初始模拟素材</summary>
                 <p>
-                  估计节省工时 =（已结束任务成功套数 × 人工每套分钟 − 累计执行毫秒 ÷ 60000）÷
-                  60。未扣除选品、人工复核与返工，不代表实际净收益。并行批次耗时分别累加。
+                  当所有已结束任务计时完整时，估计节省工时 =（已结束任务成功套数 × 人工每套分钟 − 累计执行毫秒
+                  ÷ 60000）÷ 60。未扣除选品、人工复核与返工，不代表实际净收益。并行批次耗时分别累加。
                 </p>
                 <p>
                   首审通过率按有首次审核结论的素材计算。重新生成率为标记重复生成的套数占比。调用次数包括重试，离线不计。仅用完整

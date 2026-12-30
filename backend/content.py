@@ -23,6 +23,10 @@ MODEL_SLOTS = threading.BoundedSemaphore(4)
 
 def init(c):
     init_store(c)
+    if "timing_complete" not in {r[1] for r in c.execute("PRAGMA table_info(jobs)")}:
+        c.execute("ALTER TABLE jobs ADD COLUMN timing_complete INTEGER NOT NULL DEFAULT 1")
+        # 旧批次没有中断标记。保留原始计时，但不推断它覆盖了所有尝试。
+        c.execute("UPDATE jobs SET timing_complete=0 WHERE seed=0")
     if "flow_id" not in {r[1] for r in c.execute("PRAGMA table_info(jobs)")}:
         c.execute("ALTER TABLE jobs ADD COLUMN flow_id INTEGER")
     # 兼容旧库。任务中心接手重试时仍保留原流程编号，避免两个入口重复执行。
@@ -99,6 +103,8 @@ def failed(c, item, error):
 
 
 def finish(c, jid, ms):
+    if ms <= 0:
+        c.execute("UPDATE jobs SET timing_complete=0 WHERE id=?", (jid,))
     result = details(c, jid)
     status = "已完成"
     if result["status"] == "已取消":

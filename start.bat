@@ -3,6 +3,7 @@ setlocal
 cd /d "%~dp0"
 set PYTHONUTF8=1
 if not exist work mkdir work
+if exist work\tooling\node_modules\.bin\npm.cmd set "PATH=%CD%\work\tooling\node_modules\.bin;%PATH%"
 if not exist .venv\Scripts\python.exe (
   py -3.13 -m venv .venv || goto fail
 )

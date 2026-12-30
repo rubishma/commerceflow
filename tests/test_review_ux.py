@@ -189,3 +189,24 @@ def test_review_ux(tmp_path):
             raise
         finally:
             browser.close()
+
+
+def test_timing_notice(tmp_path):
+    import sqlite3
+    out=Path(os.getenv('CF_QA_DIR') or ROOT/'work'/'timing')
+    out.mkdir(parents=True,exist_ok=True)
+    with isolated_server(tmp_path,out) as (url,client),sync_playwright() as pw:
+        client.put(url+'/api/metrics',json={'minutes':6}).raise_for_status()
+        with sqlite3.connect(tmp_path/'review.db') as db:
+            db.execute("INSERT INTO jobs(id,mode,status,elapsed_ms,timing_complete) VALUES(500,'offline','已完成',30000,0)")
+            db.execute("INSERT INTO job_items(job_id,status) VALUES(500,'已完成')")
+        db.close()
+        browser=pw.chromium.launch(channel=os.getenv('CF_BROWSER','chrome'))
+        p=browser.new_page(viewport={'width':1366,'height':768})
+        p.route("**/*",lambda r:r.continue_() if r.request.url.startswith(url+'/') else r.abort())
+        p.goto(url+'/#metrics')
+        expect(p.get_by_role('button',name='查看 #500')).to_be_visible()
+        expect(p.locator('main')).to_contain_text('重试无法补回')
+        expect(p.locator('main')).not_to_contain_text('0.1 h')
+        p.screenshot(path=out/'timing-notice.png',full_page=True)
+        browser.close()

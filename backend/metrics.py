@@ -54,11 +54,15 @@ def metrics():
         n,edits,first,reviewed,regen,distinct=c.execute("""select count(*),coalesce(sum(edits),0),
             sum(first_review='已通过'),sum(coalesce(first_review,'')!=''),sum(regenerated),
             count(distinct sku) from contents where seed=0""").fetchone()
-        jobs=listing(c,"""select j.id,j.mode,j.created_at,j.elapsed_ms,j.status,
+        jobs=listing(c,"""select j.id,j.mode,j.created_at,j.elapsed_ms,j.status,j.timing_complete,
             count(i.id) total,sum(i.status='已完成') done,sum(i.status='失败') failed
             from jobs j left join job_items i on j.id=i.job_id where j.seed=0 group by j.id order by j.id desc""")
         final=[j for j in jobs if j['status'] in ('已完成','部分失败','失败','已取消')]
-        ms=sum(j['elapsed_ms'] or 0 for j in final)
+        for j in jobs:
+            j['timed'] = bool(j['timing_complete'] and (j['elapsed_ms'] or 0)>0 and j['status'] not in ('运行中','已暂停'))
+        missing_times=[j['id'] for j in final if not j['timed']]
+        ms=sum(j['elapsed_ms'] for j in final if j['timed'])
+        complete=bool(final) and not missing_times
         units=sum(j['done'] or 0 for j in final)
         calls,tin,tout,missing=c.execute("""select count(*),sum(input_tokens),sum(output_tokens),
              sum(input_tokens is null or output_tokens is null) from ai_calls""").fetchone()
@@ -68,8 +72,9 @@ def metrics():
         return dict(baseline=b,flows=runs,success=pct(ok,runs),generated=n,products=distinct,
             edits=edits,first=pct(first,reviewed),regenerated=pct(regen,n),calls=calls,
             input_tokens=tin,output_tokens=tout,missing=missing or 0,cost=cost,
-            elapsed=ms if final else None,avg=round(ms/units,2) if units else None,units=units,
-            saved=round((units*b.minutes-ms/60000)/60,3) if units and b.minutes else None,
+            timing_gaps=missing_times,measured_ms=ms if any(j['timed'] for j in final) else None,
+            elapsed=ms if complete else None,avg=round(ms/units,2) if units and complete else None,units=units,
+            saved=round((units*b.minutes-ms/60000)/60,3) if units and b.minutes and complete else None,
             jobs=jobs,task_success=pct(sum(j['status']=='已完成' for j in final),len(final)),
             samples=c.execute('select count(*) from contents where seed=1').fetchone()[0])
 

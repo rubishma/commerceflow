@@ -22,7 +22,7 @@
 }
 .cf-track i {
   background: #208b72;
-  transition: width .24s;
+  transition: width 0.24s;
 }
 .cf-track i:nth-child(2) {
   background: #c95b48;
@@ -64,7 +64,7 @@
 }
 .cf-node-buttons {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(125px,1fr));
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
   gap: 8px;
   margin: 10px 0;
 }
@@ -141,7 +141,7 @@
   border-color: transparent;
   color: #516b63;
 }
-.cf-filters button[aria-pressed=true] {
+.cf-filters button[aria-pressed='true'] {
   color: #0c5c49;
   background: var(--soft);
   font-weight: 600;
@@ -153,7 +153,7 @@
 }
 .cf-failure {
   white-space: normal;
-  width: clamp(154px,14vw,250px);
+  width: clamp(154px, 14vw, 250px);
   overflow-wrap: anywhere;
   color: #a03f30;
   font-size: 12px;
@@ -162,18 +162,31 @@
   font-size: 12px;
   color: #526e66;
 }
-.cf-task-column button.link[aria-current=true] {
+.cf-task-column button.link[aria-current='true'] {
   padding: 0 8px;
   font-weight: 600;
   background: var(--soft);
 }
-@media(max-width: 600px) {
-  .cf-tools input {width: 100%}
-  .cf-batch td,.cf-batch th {padding-inline: 7px}
-  .cf-node-data {grid-template-columns: minmax(0,1fr)}
-  .cf-node-data pre {max-height: 24vh}
-  .cf-batch-actions .row {gap: 6px}
+@media (max-width: 600px) {
+  .cf-tools input {
+    width: 100%;
+  }
+  .cf-batch td,
+  .cf-batch th {
+    padding-inline: 7px;
+  }
+  .cf-node-data {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cf-node-data pre {
+    max-height: 24vh;
+  }
+  .cf-batch-actions .row {
+    gap: 6px;
+  }
 }
-@media(prefers-reduced-motion: reduce) {
-  .cf-track i {transition: none}
+@media (prefers-reduced-motion: reduce) {
+  .cf-track i {
+    transition: none;
+  }
 }

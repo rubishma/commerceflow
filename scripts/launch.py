@@ -1,17 +1,26 @@
 import sys,os,webbrowser,time,socket,threading,urllib.request
 from backend import bootstrap,db
 import uvicorn
-from dotenv import load_dotenv
+import json
+from backend.main import app
+
+
+def matching_server(url):
+    try:
+        check = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with check.open(url+'/api/health',timeout=2) as r:
+            data=json.load(r)
+            return (isinstance(data,dict) and data.get("name")=="CommerceFlow"
+                    and data.get("version")==app.version and data.get("instance")==db.instance())
+    except (OSError,ValueError):
+        return False
 
 def open_site(url):
     for _ in range(80):
-        try:
-            with urllib.request.urlopen(url+'/api/health',timeout=1) as r:
-                if b'CommerceFlow' in r.read():
-                    webbrowser.open(url)
-                    break
-        except OSError:
-            time.sleep(.25)
+        if matching_server(url):
+            webbrowser.open(url)
+            return
+        time.sleep(.25)
 
 def main():
     port=int(os.environ.get('CF_PORT','8765'))
@@ -20,9 +29,8 @@ def main():
         if sock.connect_ex(('127.0.0.1',port))==0:
             if '--reset' in sys.argv or '--init' in sys.argv:
                 sys.exit('请先关闭已运行的商流，或使用网页中的演示重置。')
-            with urllib.request.urlopen(url+'/api/health',timeout=2) as r:
-                if b'CommerceFlow' not in r.read():
-                    sys.exit('端口已占用，请设置 CF_PORT。')
+            if not matching_server(url):
+                sys.exit('端口已被其他版本、其他数据库或其他应用占用。请先关闭相应服务，或更换 CF_PORT。')
             if not os.environ.get('CF_NO_BROWSER'):
                 webbrowser.open(url)
             return

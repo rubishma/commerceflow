@@ -10,6 +10,12 @@ load_dotenv(ROOT/'.env')
 def path():
     return Path(os.environ.get('CF_DB') or ROOT/'work/commerce.db').absolute()
 
+def instance():
+    """仅用于本地启动器确认目录和数据库一致，不在健康检查中暴露路径。"""
+    import hashlib
+    paths = [os.path.normcase(str(p.resolve())) for p in (ROOT, path())]
+    return hashlib.sha256("\n".join(paths).encode()).hexdigest()[:20]
+
 @contextmanager
 def connect():
     path().parent.mkdir(parents=True,exist_ok=True)

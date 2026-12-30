@@ -15,7 +15,7 @@ async def lifespan(app):
         content.recover()
     yield
 
-app=FastAPI(title='商流 CommerceFlow',version='1.2.0',lifespan=lifespan)
+app=FastAPI(title='商流 CommerceFlow',version='1.3.0',lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=['127.0.0.1','localhost','api','host.docker.internal','testserver','[::1]'])
 active=0
 resetting=False
@@ -53,7 +53,7 @@ def proof():
 
 @app.get('/api/health')
 def health():
-    return {'ok':True,'name':'CommerceFlow','version':app.version}
+    return {'ok':True,'name':'CommerceFlow','version':app.version,'instance':db.instance()}
 
 @app.post('/api/reset')
 def reset(data:dict):

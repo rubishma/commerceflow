@@ -10,8 +10,8 @@ export const kinds: Row = {
   D: '驳回内容重写',
   E: '商品库存预警',
 }
-import {qs} from './model'
-export {qs,fmt,ms} from './model'
+import { qs } from './model'
+export { qs, fmt, ms } from './model'
 export function go(id: string, p: Row = {}) {
   location.hash = id + (qs(p) ? '?' + qs(p) : '')
 }
