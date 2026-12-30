@@ -1,5 +1,7 @@
 # 商流 CommerceFlow v1.3.0
 
+[**在线查看运营案例**](https://rubishma.github.io/commerceflow/)　·　[模拟周报 PDF](https://rubishma.github.io/commerceflow/samples/report.pdf)　·　[全部交付样例](samples/)　·　[四版源码与差异](VERSIONS.md)　·　[个人作品集](https://github.com/rubishma)
+
 **当前版本**　双击 demo.bat 使用独立离线演示库。缺失计时不再计算整体节省工时，并可定位对应批次。 [版本记录](CHANGELOG.md) · [本版验证](docs/v1.3-终验.md)
 
 
@@ -55,4 +57,3 @@ Docker 可用 `docker compose up -d --build --wait api` 启动，n8n 为可选 p
 ## 适用范围
 
 适合本机演示和流程验证。缺少企业级身份认证、角色权限、消息队列和连续运行验证。订单简化为每单一款，库存为现存快照。质检只能提醒部分风险，需人工确认。系统不会发布商品、自动采购或抓取真实平台。[已知边界与下一步](docs/13_项目局限与后续优化.md)
-

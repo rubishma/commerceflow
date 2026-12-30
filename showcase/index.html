@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>商流 CommerceFlow · 电商运营自动化案例</title>
+<meta name="description" content="从异常表格到文案审核与模拟周报，查看商流的本机实测界面和四次版本迭代。">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#123e36;background:#faf9f4;font:16px/1.7 "Microsoft YaHei",system-ui,sans-serif}
+a{color:inherit;text-decoration-thickness:1px;text-underline-offset:5px}a:hover{color:#aa461e}
+main,header,footer{width:min(91%,1190px);margin:auto}
+header,nav,footer,.line,.steps,.titles{display:flex;align-items:center;justify-content:space-between;gap:1em}
+header{height:80px;border-bottom:1px solid #bdc9be}header a{text-decoration:none;font-size:15px}
+.logo{font-size:23px;font-weight:800;letter-spacing:-.6px}.logo span{font-size:17px;margin-left:8px}
+.hero{display:grid;grid-template-columns:43fr 57fr;gap:4%;align-items:center;padding:65px 0}
+small{font:600 13px/1.55 Consolas,monospace;letter-spacing:1px}h1,h2,p{margin:0}
+h1{font-size:clamp(39px,4.4vw,67px);line-height:1.22;letter-spacing:-.04em;margin:17px 0 23px}h1 em{font-style:normal;color:#ae451c}
+p{color:#415951} .hero p{max-width:27em} .hero aside{margin-top:24px;display:flex;gap:22px;align-items:center}
+.action{background:#124c40;color:white;text-decoration:none;padding:10px 19px;border-radius:4px}.action:hover{background:#ad431c;color:white}
+.shot{display:block;text-decoration:none}.shot img{width:100%;display:block;border:1px solid #cbd8d0;border-radius:6px;box-shadow:0 14px 36px #002f2914}
+.line{margin-top:13px;font-size:14px}.line b{font-weight:500;color:#506158}
+.rail{display:flex;gap:6px;margin:0 0 14px}.rail i{height:5px;flex:1;background:#116850;border-radius:2px}.rail i:nth-child(4){background:#e3692f}
+section{border-top:1px solid #bdc9be;padding:45px 0}
+h2{font-size:clamp(27px,3vw,38px);line-height:1.35;letter-spacing:-.03em}.titles{margin-bottom:26px}
+.steps{justify-content:flex-start;flex-wrap:wrap;gap:8px}
+button{font:inherit;border:1px solid #bdc9be;background:transparent;padding:9px 16px;border-radius:3px;color:inherit;cursor:pointer}
+button:hover{background:#ebebe3}button[aria-pressed=true]{color:white;background:#124c40}
+#caption{padding:21px 0 16px;min-height:70px}
+#frame{display:block;max-width:1050px;margin:auto}
+#frame img{width:100%;display:block;border:1px solid #cbd8d0}
+.report{background:#113f37;color:white;padding:39px;border-radius:5px}
+.report p{color:#dce7df;max-width:46em;margin:18px 0}.report a:hover{color:#ffcaa0}
+nav{justify-content:flex-start;flex-wrap:wrap;gap:22px}
+.history a{display:grid;grid-template-columns:110px auto 20px;align-items:center;gap:15px;text-decoration:none;padding:18px 0;border-bottom:1px solid #ccd7ce}
+.history strong{font:700 21px Consolas,monospace}
+footer{border-top:1px solid #bdc9be;padding:22px 0 36px;font-size:14px}
+@media(max-width:850px){.hero{grid-template-columns:100%;gap:31px;padding:35px 0}h1{font-size:clamp(36px,9.5vw,55px)}.hero p{max-width:none}header{height:64px}nav{gap:12px}.logo span{font-size:12px;letter-spacing:0;margin-left:5px}.logo{font-size:20px}header a{font-size:14px}.titles{align-items:flex-start;flex-direction:column;gap:8px}.report{padding:23px}.history a{grid-template-columns:65px auto 12px;gap:10px}.history strong{font-size:17px}button{font-size:14px;padding:7px 9px}section{padding:32px 0}footer{display:block}footer p{margin-bottom:12px}.line{font-size:13px}.hero aside{gap:16px;font-size:15px}}
+@media(max-width:370px){.logo span{display:none}}
+</style>
+<header><a class="logo" href="https://github.com/rubishma">商流<span>CommerceFlow</span></a><nav><a href="#history">版本历程</a><a href="https://github.com/rubishma/commerceflow">源码 ↗</a></nav></header>
+<main>
+<div class="hero">
+<div><small>电商运营自动化　/　模拟审核</small>
+<h1>十套文案，<br>能<em>一起放行</em>吗？</h1>
+<p>上新演练中，一套文案混入了禁词。商流暂停整批审核和导出，标出问题字段。审核人重新勾选后，其余九套先通过，问题稿留待修改。</p>
+<aside><a class="action" href="#flow">看审核过程 ↓</a><a href="samples/report.pdf">打开模拟周报 ↗</a></aside>
+</div>
+<a class="shot" href="images/review-batch-guard.png"><div aria-hidden="true" class="rail"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<img src="images/review-batch-guard.png" width="1366" style="height:auto" height="768" alt="实测审核界面，选中十套，有一套需要处理，批量通过按钮已禁用"><div class="line"><b>本机实测 · 批量审核保护</b>查看原图 ↗</div></a>
+</div>
+<section id="flow"><div class="titles"><h2>从商品表到审核台</h2><a href="https://github.com/rubishma/commerceflow/blob/main/docs/v1.2-运营验收.md">查看操作记录 ↗</a></div>
+<div class="steps" role="group" aria-label="切换本机实测画面"></div>
+<p id="caption" aria-live="polite"></p><a id="frame" href="images/validation.png"><img id="slide" alt="异常预览" src="images/validation.png"></a>
+<div class="line"><b>各环节独立测试截图 · 默认离线规则</b><a id="full" href="images/validation.png">查看原图 ↗</a></div>
+</section>
+<section class="report"><small>交付样例　/　模拟数据</small><h2>一周的成交，怎样复核？</h2>
+<p>同一经营周，两套演示库都记录了 329 单，成交额 20,466.83 元。Excel 来自 320 款商品的初始库，PDF 所用的库又导入了十款新品。核对库存预警时，先确认商品范围。</p>
+<nav><a href="samples/report.pdf">周报 PDF</a><a href="samples/report.xlsx">周报 Excel</a><a href="samples/content.xlsx">已审素材 Excel</a><a href="https://github.com/rubishma/commerceflow/tree/main/samples">全部样例 ↗</a></nav></section>
+<section id="history" class="history"><div class="titles"><h2>四个版本，四次改动</h2><a href="https://github.com/rubishma/commerceflow/blob/main/VERSIONS.md">逐版对比和下载 ↗</a></div>
+<a href="https://github.com/rubishma/commerceflow/tree/v1.0.0"><strong>1.0.0</strong><span>从商品导入到周报交付，跑通五条工作流。</span>↗</a>
+<a href="https://github.com/rubishma/commerceflow/tree/v1.1.0"><strong>1.1.0</strong><span>商品改价后拦截旧稿，处理重复执行与重试。</span>↗</a>
+<a href="https://github.com/rubishma/commerceflow/tree/v1.2.0"><strong>1.2.0</strong><span>按原表行号查问题，审核时只看改动过的字段。</span>↗</a>
+<a href="https://github.com/rubishma/commerceflow/tree/v1.3.0"><strong>1.3.0</strong><span>分离本机演示库，计时缺失时暂停工时估算。</span>↗</a>
+</section></main>
+<footer><p>个人项目 · AI 辅助开发 · 静态案例，后台需在本机运行。模拟结果不代表实际收益。</p><a href="https://github.com/rubishma">返回个人作品集 ↗</a></footer>
+<script>
+const steps=[
+['查原表','validation','异常样表共 15 行。11 行必须更正，4 行需要复核。按原表行号查找，能直接回到出错的单元格核对。'],
+['生成初稿','studio','切换到正常样表，导入十款新品。离线规则按商品资料逐款生成标题、卖点和视频脚本等十项内容。'],
+['看差异','review-diff','一套内容有十个字段。只改了营销文案时，审核人可以对照新旧两版，只看发生变化的那一项。'],
+['拦截禁词','review-issue','模拟插入禁词后，回到对应的文案字段修改。批量审核时，必须明确选出可以通过的九套。'],
+['核对改价','review-stale','商品改价后，原来通过的文案可能保留旧价格。查看前后价格，重新生成并审核，再进入导出。'],
+['追踪执行','flows','商品内容生产经过八个阶段。按执行记录查找输入和输出，核实任务停在哪一步。'],
+['复查计时','timing-notice','这一批缺少计时记录。即使生成成功，也不展示整体节省工时，保留批次编号供追查。']
+]
+const group=document.querySelector('.steps')
+steps.forEach(([title,file,note],i)=>{let b=document.createElement('button');b.type='button';b.textContent=title;group.append(b)
+b.onclick=()=>{for(let x of group.children)x.setAttribute('aria-pressed',String(b===x))
+let path='images/'+file+'.png'
+document.getElementById('caption').textContent=note
+document.getElementById('slide').src=path;document.getElementById('slide').alt=title+' · 本机实测'
+for(let id of ['frame','full'])document.getElementById(id).href=path}})
+group.firstChild.click()
+</script></html>
