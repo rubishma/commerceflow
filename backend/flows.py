@@ -1,12 +1,12 @@
 """商流单机流程引擎。外部编排和内建执行器共享 advance，每次只推进一个业务节点。"""
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Annotated, Literal
 from threading import BoundedSemaphore
 import json
 import re
 import time
 
-from fastapi import APIRouter, BackgroundTasks, Body, HTTPException, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Body, Header, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -18,6 +18,7 @@ router = APIRouter(prefix="/api", tags=["流程与分析"])
 COLUMNS = "id,kind,source,status,started_at,ms,error,stage,retry_of"
 ACTIVE, OK, FAILED = "运行中", "成功", "失败"
 SLOTS = BoundedSemaphore(2)
+RequestKey = Annotated[str | None, Header(alias="Idempotency-Key")]
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
@@ -48,6 +49,10 @@ def init(c):
             markdown TEXT,metrics TEXT,run_id INTEGER UNIQUE REFERENCES flow_runs(id)
         );
     """)
+    if "request_key" not in {r[1] for r in c.execute("PRAGMA table_info(flow_runs)")}:
+        c.execute("ALTER TABLE flow_runs ADD COLUMN request_key TEXT")
+    c.execute("""CREATE UNIQUE INDEX IF NOT EXISTS ix_run_request_key ON flow_runs(request_key)
+                 WHERE request_key IS NOT NULL""")
 
 
 def stamp():
@@ -89,7 +94,8 @@ def recover(stale_only=False):
     cutoff = (datetime.now() - timedelta(minutes=35)).isoformat(" ", timespec="seconds")
     reason = "外部流程超过 35 分钟无进度" if stale_only else "服务重启，执行中断"
     with db.connect() as c:
-        c.execute("""UPDATE flow_runs SET status=?,error=?,state='{}'
+        c.execute("""UPDATE flow_runs SET status=?,error=?,state='{}',
+            stage=COALESCE((SELECT MAX(n.stage) FROM flow_nodes n WHERE n.run_id=flow_runs.id),stage)
             WHERE status=? AND (?=0 OR (source='n8n' AND updated_at<?))""",
                   (FAILED, reason, ACTIVE, int(stale_only), cutoff))
         c.execute("""UPDATE flow_nodes SET status=?,error=?
@@ -105,24 +111,47 @@ def busy():
         return bool(c.execute("SELECT 1 FROM flow_runs WHERE status=? LIMIT 1", (ACTIVE,)).fetchone())
 
 
-def new_run(kind: str, payload: dict, source="batch", retry_of=None) -> int:
+def normalize(kind, payload):
+    values = {k: v for k, v in payload.items() if v not in ("", None)}
+    if kind == "B":
+        values["threshold"] = float(values.get("threshold", 15))
+    elif kind == "E":
+        values.setdefault("days", 7)
+    return dict(sorted(values.items()))
+
+
+def _insert_run(c, kind, payload, source, retry_of=None, request_key=None):
+    """调用方持有 IMMEDIATE 写锁，确认资格、去重和入队在同一事务完成。"""
     if kind not in SPEC:
         raise HTTPException(404, "流程不存在")
-    data = encode(payload)
+    data = encode(normalize(kind, payload))
+    if request_key is not None:
+        if not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", request_key):
+            raise HTTPException(422, "请求编号须为 1 至 128 位字母、数字或 . _ : -")
+        old = c.execute("SELECT * FROM flow_runs WHERE request_key=?", (request_key,)).fetchone()
+        if old:
+            if (kind, source, data) != (old["kind"], old["source"], old["payload"]):
+                raise HTTPException(409, "同一请求编号不能变更来源、流程或参数")
+            return old["id"], False
+    if retry_of and c.execute("SELECT 1 FROM flow_runs WHERE retry_of=?", (retry_of,)).fetchone():
+        raise HTTPException(409, "此记录已重试，请查看最新执行记录")
+    if source not in ("batch", "seed"):
+        if c.execute("""SELECT 1 FROM flow_runs WHERE status=? AND kind=? AND payload=?""",
+                     (ACTIVE, kind, data)).fetchone():
+            raise HTTPException(409, "相同输入的流程正在执行，请查看运行记录")
+        if c.execute("SELECT COUNT(*) FROM flow_runs WHERE status=?", (ACTIVE,)).fetchone()[0] >= 8:
+            raise HTTPException(429, "待运行流程较多，请稍后再试")
+    now = stamp()
+    run_id = c.execute("""INSERT INTO flow_runs
+        (kind,source,status,started_at,payload,state,updated_at,retry_of,request_key)
+        VALUES(?,?,?,?,?,?,?,?,?)""", (kind, source, ACTIVE, now, data, data, now, retry_of, request_key)).lastrowid
+    return run_id, True
+
+
+def new_run(kind: str, payload: dict, source="batch") -> int:
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
-        if retry_of and c.execute("SELECT 1 FROM flow_runs WHERE retry_of=?", (retry_of,)).fetchone():
-            raise HTTPException(409, "此记录已重试，请查看最新执行记录")
-        if source not in ("batch", "seed"):
-            if c.execute("""SELECT 1 FROM flow_runs WHERE status=? AND kind=? AND payload=?""",
-                         (ACTIVE, kind, data)).fetchone():
-                raise HTTPException(409, "相同输入的流程正在执行，请查看运行记录")
-            if c.execute("SELECT COUNT(*) FROM flow_runs WHERE status=?", (ACTIVE,)).fetchone()[0] >= 8:
-                raise HTTPException(429, "待运行流程较多，请稍后再试")
-        now = stamp()
-        return c.execute("""INSERT INTO flow_runs
-            (kind,source,status,started_at,payload,state,updated_at,retry_of)
-            VALUES(?,?,?,?,?,?,?,?)""", (kind, source, ACTIVE, now, data, data, now, retry_of)).lastrowid
+        return _insert_run(c, kind, payload, source)[0]
 
 
 def fetch(c, run_id):
@@ -140,6 +169,7 @@ def _reserve(c, row, stage):
     if c.execute("SELECT 1 FROM flow_nodes WHERE run_id=? AND stage=?", (row["id"], stage)).fetchone():
         raise HTTPException(409, "节点正在运行，请勿重复提交")
     state = json.loads(row["state"])
+    c.execute("UPDATE flow_runs SET updated_at=? WHERE id=?", (stamp(), row["id"]))
     c.execute("""INSERT INTO flow_nodes(run_id,stage,name,status,started_at,input)
         VALUES(?,?,?,?,?,?)""", (row["id"], stage, SPEC[row["kind"]]["steps"][stage-1],
                                 ACTIVE, stamp(), encode(preview(state))))
@@ -193,13 +223,22 @@ def publish(c, row, state):
     return state
 
 
-def advance(run_id, stage, external_kind=None):
+def advance(run_id, stage, external_kind=None, request_key=None):
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
         row = fetch(c, run_id)
         kind = row["kind"]
         if external_kind and (kind != external_kind or row["source"] != "n8n"):
             raise HTTPException(409, "流程类型或运行来源不匹配")
+        if external_kind and request_key != row["request_key"]:
+            raise HTTPException(409, "请沿用创建本次执行时的请求编号")
+        if external_kind and request_key is not None:
+            node = c.execute("SELECT * FROM flow_nodes WHERE run_id=? AND stage=?", (run_id, stage)).fetchone()
+            if node and node["status"] == OK:
+                return dict(id=run_id, stage=stage, status=OK if stage == len(SPEC[kind]["steps"]) else ACTIVE,
+                            output=json.loads(node["output"]))
+            if node and node["status"] == FAILED:
+                raise HTTPException(422, f"流程 #{run_id} 第 {stage} 步失败，{node['error']}")
         state = _reserve(c, row, stage)
     start = time.perf_counter()
     try:
@@ -220,7 +259,13 @@ def advance(run_id, stage, external_kind=None):
     except Exception as exc:
         error = error_text(exc) or "节点执行异常"
         with db.connect() as c:
-            _finish(c, row, stage, {}, round((time.perf_counter()-start)*1000), error)
+            c.execute("BEGIN IMMEDIATE")
+            current = fetch(c, run_id)
+            if current["status"] == ACTIVE:
+                _finish(c, row, stage, {}, round((time.perf_counter()-start)*1000), error)
+            else:
+                # 超时回收可能先于后台计算返回，保留已经提交的中断证据。
+                error = current["error"] or error
     if error:
         if kind in ("A", "D"):
             from . import content
@@ -309,44 +354,60 @@ def details(run_id: int):
 
 
 @router.post("/flows/{kind}/run")
-def run(kind: str, tasks: BackgroundTasks, payload: Inputs = Body(default_factory=Inputs)):
-    run_id = new_run(kind, payload.for_kind(kind), "local")
-    tasks.add_task(execute, run_id, kind)
+def run(kind: str, tasks: BackgroundTasks, payload: Inputs = Body(default_factory=Inputs),
+        request_key: RequestKey = None):
+    args = payload.for_kind(kind)
+    with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        run_id, fresh = _insert_run(c, kind, args, "local", request_key=request_key)
+    if fresh:
+        tasks.add_task(execute, run_id, kind)
     return details(run_id)
+
+
+def _retry_payload(c, run_id):
+    row = fetch(c, run_id)
+    if row["status"] != FAILED:
+        raise HTTPException(409, "只能重试失败的执行")
+    kind = row["kind"]
+    args = json.loads(row["payload"])
+    if row["source"] == "batch":
+        raise HTTPException(409, "请在内容生产中心重试该批次的失败项，以保留生成配置")
+    if kind == "D" and not args.get("ids"):
+        first = c.execute("SELECT output FROM flow_nodes WHERE run_id=? AND stage=1", (run_id,)).fetchone()
+        rejected = json.loads(first[0]).get("rejected") if first else None
+        if rejected:
+            args["ids"] = [rejected[0]["id"]]
+    if kind in ("A", "D"):
+        # 兼容 1.0 中个别已重试的任务被标记为 batch 的情况。
+        job_id = json.loads(row["output"]).get("job_id")
+        items = c.execute("""SELECT i.sku,i.content_id,j.status FROM job_items i JOIN jobs j ON j.id=i.job_id
+            WHERE j.origin=? OR (j.origin='batch' AND j.id=?) ORDER BY i.id""",
+                          (f"flow:{run_id}", job_id)).fetchall()
+        if any(item["status"] in ("运行中", "已暂停") for item in items):
+            raise HTTPException(409, "关联生产任务尚未结束，不能重复重试")
+        if items:
+            remaining = [r["sku"] for r in items if not r["content_id"]]
+            if not remaining:
+                raise HTTPException(409, "素材已经写入，请直接查看审核队列，避免重复生成")
+            if kind == "A":
+                args = {"skus": remaining}
+            else:
+                ids = [r[0] for r in c.execute("SELECT id,sku FROM contents WHERE status='已驳回'")
+                       if r["sku"] in remaining and r["id"] in args.get("ids", [])]
+                if args.get("ids") and len(ids) != len(remaining):
+                    raise HTTPException(409, "原始驳回记录已变更，请重新选择")
+                if ids:
+                    args = {"ids": ids}
+    return kind, args
 
 
 @router.post("/flows/run/{run_id}/retry")
 def retry(run_id: int, tasks: BackgroundTasks):
     with db.connect() as c:
-        row = fetch(c, run_id)
-        if row["status"] != FAILED:
-            raise HTTPException(409, "只能重试失败的执行")
-        kind = row["kind"]
-        args = json.loads(row["payload"])
-        if row["source"] == "batch":
-            raise HTTPException(409, "请在内容生产中心重试该批次的失败项，以保留生成配置")
-        if kind == "D" and not args.get("ids"):
-            first = c.execute("SELECT output FROM flow_nodes WHERE run_id=? AND stage=1", (run_id,)).fetchone()
-            rejected = json.loads(first[0]).get("rejected") if first else None
-            if rejected:
-                args["ids"] = [rejected[0]["id"]]
-        if kind in ("A", "D"):
-            items = c.execute("""SELECT i.sku,i.content_id FROM job_items i JOIN jobs j ON j.id=i.job_id
-                WHERE j.origin=? ORDER BY i.id""", (f"flow:{run_id}",)).fetchall()
-            if items:
-                remaining = [r["sku"] for r in items if not r["content_id"]]
-                if not remaining:
-                    raise HTTPException(409, "素材已经写入，请直接查看审核队列，避免重复生成")
-                if kind == "A":
-                    args = {"skus": remaining}
-                else:
-                    ids = [r[0] for r in c.execute("SELECT id,sku FROM contents WHERE status='已驳回'")
-                           if r["sku"] in remaining and r["id"] in args.get("ids", [])]
-                    if args.get("ids") and not ids:
-                        raise HTTPException(409, "原始驳回记录已变更，请重新选择")
-                    if ids:
-                        args = {"ids": ids}
-    new_id = new_run(kind, args, "local", run_id)
+        c.execute("BEGIN IMMEDIATE")
+        kind, args = _retry_payload(c, run_id)
+        new_id, _ = _insert_run(c, kind, args, "local", retry_of=run_id)
     tasks.add_task(execute, new_id, kind)
     return details(new_id)
 
@@ -359,14 +420,18 @@ def download(kind: str):
 
 
 @router.post("/flows/n8n/{kind}/start")
-def external(kind: str, payload: Inputs = Body(default_factory=Inputs)):
-    return dict(id=new_run(kind, payload.for_kind(kind), "n8n"), kind=kind, status=ACTIVE)
+def external(kind: str, payload: Inputs = Body(default_factory=Inputs), request_key: RequestKey = None):
+    args = payload.for_kind(kind)
+    with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        run_id, _ = _insert_run(c, kind, args, "n8n", request_key=request_key)
+        return dict(id=run_id, kind=kind, status=fetch(c, run_id)["status"])
 
 
 @router.post("/flows/n8n/{kind}/{run_id}/steps/{stage}")
-def external_step(kind: str, run_id: int, stage: int):
+def external_step(kind: str, run_id: int, stage: int, request_key: RequestKey = None):
     with SLOTS:
-        return advance(run_id, stage, kind)
+        return advance(run_id, stage, kind, request_key)
 
 
 @router.get("/alerts")

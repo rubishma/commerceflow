@@ -44,7 +44,9 @@ export function Review({ library = false }: { library?: boolean }) {
   )
   function actions(list: number[], close = () => {}) {
     const chosen = rows.filter((r) => list.includes(r.id)),
-      ready = chosen.every((r) => ['已通过', '已归档'].includes(r.status))
+      ready =
+        chosen.length === list.length &&
+        chosen.every((r) => !r.stale && ['已通过', '已归档'].includes(r.status))
     return (
       <div className="row">
         {states.slice(1).map((v, i) => (
@@ -53,6 +55,8 @@ export function Review({ library = false }: { library?: boolean }) {
             className={i === 0 ? 'primary' : ''}
             disabled={
               !list.length ||
+              chosen.length !== list.length ||
+              ((i === 0 || i === 3) && chosen.some((r) => r.stale)) ||
               (i === 3
                 ? !chosen.every((r) => r.status === '已通过')
                 : chosen.some((r) => r.status !== '待审核'))
@@ -193,7 +197,7 @@ export function Review({ library = false }: { library?: boolean }) {
                 <small>批次 #{r.job_id}</small>
               </>,
               <Tag>{r.checks.length ? r.checks.length + ' 条异常' : '检查通过'}</Tag>,
-              <Tag>{r.status}</Tag>,
+              <Tag>{r.stale ? '已失效' : r.status}</Tag>,
               'v' + r.version,
               <div className="row">
                 <button className="link" onClick={() => O(r.id)}>
@@ -201,8 +205,12 @@ export function Review({ library = false }: { library?: boolean }) {
                 </button>
                 {library && (
                   <Action
-                    disabled={!['已通过', '已归档'].includes(r.status)}
-                    act={() => navigator.clipboard.writeText(r.body[field])}
+                    title="复制当前已审字段"
+                    disabled={r.stale || !['已通过', '已归档'].includes(r.status)}
+                    act={async () => {
+                      const latest = await api('contents/' + r.id + '/approved?version=' + r.version)
+                      await navigator.clipboard.writeText(latest[field])
+                    }}
                     ok="已复制"
                   >
                     <Copy />
@@ -257,7 +265,7 @@ function Editor({
           <>
             <div className="facts">
               <div className="row">
-                <Tag>{r.status}</Tag>
+                <Tag>{r.stale ? '已失效' : r.status}</Tag>
                 <b>生成时商品事实</b>
                 <button className="link" onClick={() => go('products', { sku: r.sku })}>
                   查看当前商品 →
@@ -285,6 +293,12 @@ function Editor({
                   </span>
                 ))}
               </div>
+              {r.stale && (
+                <p className="danger">
+                  商品资料已变更（第 {r.fact_rev + 1} 版 → 第 {r.current_rev + 1}{' '}
+                  版），请重新生成并审核。历史结论为{r.status}。
+                </p>
+              )}
               {r.reason && <p className="warn">审核意见 · {r.reason}</p>}
             </div>
             <small>

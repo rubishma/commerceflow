@@ -130,6 +130,10 @@ def xlsx(headers, rows, title="数据", *, notes=None, extra=None, validations=N
     return out.getvalue()
 
 
+class CellError(str):
+    """保留 Excel 原生错误类型，显式文本形式的相同字符仍按普通文字处理。"""
+
+
 def _read_xlsx(blob):
     with zipfile.ZipFile(io.BytesIO(blob)) as z:
         entries = z.infolist()
@@ -150,7 +154,7 @@ def _read_xlsx(blob):
         for num, cells in enumerate(sheet.iter_rows(), 1):
             if any(c.data_type == "f" for c in cells):
                 raise ValueError(f"第 {num} 行含公式，请粘贴为值再导入")
-            yield [cell.value for cell in cells]
+            yield [CellError(cell.value) if cell.data_type == "e" else cell.value for cell in cells]
     finally:
         book.close()
 
@@ -185,6 +189,9 @@ def read_sheet(filename, blob):
         for num, row in enumerate(source, 2):
             if num > MAX_ROWS+1 or len(row) > MAX_COLUMNS:
                 raise ValueError("请分批导入，每批最多 10000 行、48 列")
+            # 异常行也要能无损地写回 XLSX，在预览和提交前统一检查单元格上限。
+            if any(isinstance(v, str) and len(v) > 32767 for v in row):
+                raise ValueError(f"第 {num} 行有单元格超过 Excel 的 32767 字限制，请缩短后重试")
             if any(v not in (None, "") for v in row[len(columns):]):
                 raise ValueError(f"第 {num} 行有未命名的列，请补充表头")
             if any(v not in (None, "") for v in row):

@@ -6,7 +6,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 def spec(name, scene, inputs, output, steps, example):
     return dict(name=name, scene=scene, input=inputs, output=output,
-                steps=steps.split(), version="1.0", example=example)
+                steps=steps.split(), version="1.1", example=example)
 
 
 SPEC = {
@@ -35,6 +35,11 @@ def make_workflow(kind, base="http://127.0.0.1:8765"):
     def add(name, node_type, version, parameters, notes):
         if nodes:
             connections[nodes[-1]["name"]] = {"main": [[{"node": name, "type": "main", "index": 0}]]}
+        if node_type == "httpRequest":
+            # A retry inside the same n8n execution must not create an extra report or task.
+            parameters.update(sendHeaders=True, headerParameters={"parameters": [{
+                "name": "Idempotency-Key", "value": "=cf-{{ $workflow.id }}-{{ $execution.id }}"
+            }]})
         nodes.append(dict(name=name, type="n8n-nodes-base." + node_type, typeVersion=version,
                           id=str(uuid5(NAMESPACE_URL, f"commerceflow/{kind}/{name}")),
                           parameters=parameters, position=[230 * len(nodes), 200], notes=notes))

@@ -1,4 +1,6 @@
-# 商流 CommerceFlow
+# 商流 CommerceFlow v1.1.0
+
+**当前版本**　校验退款与实存行数，商品事实变更后旧审核失效，批任务与工作流重试防重。 [版本记录](CHANGELOG.md) · [本版验证](docs/v1.1-业务修复.md)
 
 **AI 电商运营自动化与业务提效平台**  
 AI-Powered E-commerce Operations Automation

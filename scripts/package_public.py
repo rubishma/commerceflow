@@ -2,7 +2,7 @@
 from datetime import datetime
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
-import hashlib
+import hashlib,json
 
 root=Path(__file__).resolve().parents[1]
 patterns=['*.md','*.bat','requirements*.txt','.env.example','.dockerignore','.gitignore',
@@ -25,7 +25,8 @@ def main():
     assert 'README.md' in names and 'frontend/package-lock.json' in names
     out=root/'outputs'
     out.mkdir(exist_ok=True)
-    dest=out/datetime.now().strftime('CommerceFlow_v1.0.0_source_%Y%m%d_%H%M%S.zip')
+    version=json.loads((root/'frontend/package.json').read_text('utf8'))['version']
+    dest=out/datetime.now().strftime(f'CommerceFlow_v{version}_source_%Y%m%d_%H%M%S.zip')
     with ZipFile(dest,'x',ZIP_DEFLATED) as z:
         for p,n in zip(files,names):
             z.write(p,'CommerceFlow/'+n)

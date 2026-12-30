@@ -18,6 +18,8 @@ router = APIRouter(prefix="/api")
 
 def init(c):
     c.executescript("""
+    CREATE TABLE IF NOT EXISTS fact_revisions(
+        sku TEXT PRIMARY KEY, rev INTEGER NOT NULL CHECK(rev>0));
     CREATE TABLE IF NOT EXISTS templates(
         id INTEGER PRIMARY KEY, version INTEGER NOT NULL, data TEXT NOT NULL, deleted INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS template_versions(
@@ -34,6 +36,12 @@ def init(c):
         id INTEGER PRIMARY KEY, sku TEXT, job_id INTEGER REFERENCES jobs(id), body TEXT, checks TEXT, ai_check TEXT,
         status TEXT, reason TEXT DEFAULT '', version INTEGER DEFAULT 1, created_at TEXT, updated_at TEXT, mode TEXT,
         facts TEXT, edits INTEGER DEFAULT 0, first_review TEXT DEFAULT '', regenerated INTEGER DEFAULT 0, seed INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS draft_revisions(
+        content_id INTEGER PRIMARY KEY REFERENCES contents(id) ON DELETE CASCADE, rev INTEGER NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS record_draft_rev AFTER INSERT ON contents
+    BEGIN
+        INSERT INTO draft_revisions VALUES(NEW.id,COALESCE((SELECT rev FROM fact_revisions WHERE sku=NEW.sku),0));
+    END;
     CREATE INDEX IF NOT EXISTS ix_content_sku ON contents(sku);
     CREATE TABLE IF NOT EXISTS content_versions(
         content_id INTEGER REFERENCES contents(id), version INTEGER, body TEXT, status TEXT, reason TEXT, action TEXT,
@@ -42,6 +50,22 @@ def init(c):
         id INTEGER PRIMARY KEY, job_id INTEGER REFERENCES jobs(id), sku TEXT, model TEXT, created_at TEXT,
         input_tokens INTEGER, output_tokens INTEGER, elapsed_ms INTEGER, success INTEGER);
     """)
+
+
+    # Only facts included in published text advance the revision. Undoing an edit is a new revision.
+    from .content_engine import COLUMNS
+    changed = " OR ".join(f"OLD.{key} IS NOT NEW.{key}" for key in COLUMNS if key != "sku")
+    c.execute(f"""CREATE TRIGGER IF NOT EXISTS advance_fact_rev AFTER UPDATE ON products
+        WHEN {changed}
+        BEGIN
+            INSERT INTO fact_revisions(sku,rev) VALUES(NEW.sku,1)
+            ON CONFLICT(sku) DO UPDATE SET rev=rev+1;
+        END""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS retire_fact_rev AFTER DELETE ON products
+        BEGIN
+            INSERT INTO fact_revisions(sku,rev) VALUES(OLD.sku,1)
+            ON CONFLICT(sku) DO UPDATE SET rev=rev+1;
+        END""")
 
 
 def ensure(row, label):
@@ -169,11 +193,12 @@ def snapshot(c, cid, action):
                  FROM contents WHERE id=?""", (action, cid))
 
 
-def archive_draft(c, job_id, item_id, p, body, issues, audit, mode, seed=False, stamp=None):
+def archive_draft(c, job_id, item_id, p, body, issues, audit, mode, seed=False, stamp=None, fact_rev=None):
     item = c.execute("SELECT * FROM job_items WHERE id=? AND job_id=?", (item_id, job_id)).fetchone()
     if item["content_id"]:
         return item["content_id"]
-    if product(c, p["sku"]) != p:
+    rev = c.execute("SELECT rev FROM fact_revisions WHERE sku=?", (p['sku'],)).fetchone()
+    if (fact_rev is not None and fact_rev != (rev[0] if rev else 0)) or product(c, p["sku"]) != p:
         raise ValueError("商品资料已变动，请重新生成")
     repeated = c.execute("SELECT 1 FROM contents WHERE sku=? AND job_id<>? AND seed=? LIMIT 1",
                          (p["sku"], job_id, int(seed))).fetchone()
@@ -187,7 +212,16 @@ def archive_draft(c, job_id, item_id, p, body, issues, audit, mode, seed=False, 
     return cid
 
 
-SELECT = """SELECT c.*,j.config FROM contents c JOIN jobs j ON c.job_id=j.id"""
+# Old v1.0 snapshots have revision zero. Also check raw facts for changes made before upgrading.
+from .content_engine import COLUMNS as FACT_KEYS
+_MISMATCH = " OR ".join(
+    f"NULLIF(p.{key}, '') IS NOT json_extract(c.facts,'$.{key}')" for key in FACT_KEYS
+)
+SELECT = f"""SELECT c.*,j.config,COALESCE(d.rev,0) AS fact_rev,COALESCE(r.rev,0) AS current_rev,
+    (COALESCE(d.rev,0) != COALESCE(r.rev,0) OR {_MISMATCH}) AS stale
+    FROM contents c JOIN jobs j ON c.job_id=j.id
+    LEFT JOIN products p ON p.sku=c.sku LEFT JOIN fact_revisions r ON r.sku=c.sku
+    LEFT JOIN draft_revisions d ON d.content_id=c.id"""
 
 
 def unpack(row):
@@ -199,6 +233,7 @@ def unpack(row):
     result["config"] = {k: v for k, v in cfg.items() if k not in ("template", "reasons", "skus")}
     result["config"]["template_name"] = cfg["template"]["name"]
     result["config"]["template_version"] = cfg["template"].get("version")
+    result["stale"] = bool(result["stale"])
     return dict(result, name=result["facts"]["name"], category=result["facts"]["category"])
 
 
@@ -222,7 +257,7 @@ def lookup(c, cid):
 
 
 def verify_current(c, row):
-    if product(c, row["sku"]) != json.loads(row["facts"]):
+    if row["stale"] or product(c, row["sku"]) != json.loads(row["facts"]):
         raise HTTPException(409, f"{row['sku']} 的商品事实已变化，请先重新生成并审核")
     if json.loads(row["checks"]):
         raise HTTPException(409, f"{row['sku']} 仍有规则问题，请修改后再审核")
@@ -265,6 +300,18 @@ def history(cid: int):
         lookup(c, cid)
         return [{**dict(r), "body": json.loads(r["body"]), "checks": json.loads(r["checks"])}
                 for r in c.execute("SELECT * FROM content_versions WHERE content_id=? ORDER BY version DESC", (cid,))]
+
+
+@router.get("/contents/{cid}/approved")
+def copy_approved(cid: int, version: int):
+    """Copy only the reviewed revision the operator actually saw."""
+    with db.connect() as c:
+        c.execute("BEGIN")
+        row = lookup(c, cid)
+        if row["version"] != version or row["status"] not in ("已通过", "已归档"):
+            raise HTTPException(409, "内容版本或审核状态已变，请刷新")
+        verify_current(c, row)
+        return json.loads(row["body"])
 
 
 class Edit(BaseModel):

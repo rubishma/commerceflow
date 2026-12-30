@@ -280,7 +280,7 @@ export function Tag({ children }: { children: Child }) {
     <span
       className={
         'tag ' +
-        (/驳回|失败|异常|警|低库存/.test(s)
+        (/失效|驳回|失败|异常|警|低库存/.test(s)
           ? 'red'
           : /待|高库存|暂停|提醒/.test(s)
             ? 'orange'

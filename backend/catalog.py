@@ -62,7 +62,10 @@ def seed(force=False):
 def insert(c, kind, entries):
     keys = FIELDS[kind]
     sql = f"INSERT INTO {kind} ({','.join(keys)}) VALUES ({','.join(':'+k for k in keys)})"
-    c.executemany(sql, entries)
+    cursor = c.executemany(sql, entries)
+    # 触发器等原因可能跳过某行而不抛异常。此时不允许把部分入库误报为整批成功。
+    if cursor.rowcount != len(entries):
+        raise HTTPException(409, "实际写入数与有效行数不一致，本批已回滚，请核对后重试")
 
 
 def attachment(data, filename):
@@ -129,6 +132,47 @@ def export(q: str = "", category: str = "", status: str = "", sort: str = "sku",
                       "商品明细.xlsx")
 
 
+REFUND_NAMES = {"退款金额", "退款金额（可选）", "退款额", "已退款金额", "退款金额（元）", "退款金额(元)", "refund", "refund_amount"}
+
+
+def _number(value, key, label):
+    """以十进制核对范围与小数位，非有限数、指数、布尔值均不能进入计算。"""
+    integer = key in INTEGERS
+    minimum = Decimal(0) if key in {"stock", "reviews", "sales", "cost", "refund"} else Decimal("0.01")
+    if re.fullmatch(r"-?[0-9]{1,10}(\.[0-9]{1,8})?", value):
+        number = Decimal(value)
+        if minimum <= number <= 9999999999 and number == round(number, 0 if integer else 2):
+            return int(number) if integer else float(number)
+    desc = "非负" if minimum == 0 else "正"
+    raise ValueError(f"{label}应为{desc}整数" if integer else f"{label}应为{desc}数，最多两位小数")
+
+
+def _refund(v, raw, errors):
+    # 原模板没有独立退款列，延续整单终态口径。显式提供该列时必须与状态及原金额相符。
+    if "refund" not in raw:
+        return
+    value = raw["refund"]
+    value = "" if value is None else str(value).strip()
+    v["refund"] = value
+    if not value:
+        if v["status"] == "已退款":
+            errors.append("已退款订单请补填退款金额，须等于原订单金额")
+        return
+    try:
+        refund = v["refund"] = _number(value, "refund", "退款金额")
+    except ValueError as exc:
+        errors.append(str(exc))
+        return
+    if v["status"] != "已退款":
+        if refund != 0:
+            errors.append("已完成或已取消订单的退款金额应为空或零，请核对订单状态")
+    elif isinstance(v["amount"], float):
+        if refund > v["amount"]:
+            errors.append("退款金额不能超过原订单金额")
+        elif refund < v["amount"]:
+            errors.append("仅支持整单退款，退款金额应等于原订单金额，请单独核对部分退款")
+
+
 def _clean(kind, raw):
     values, errors, warnings = {}, [], []
     for key, label in FIELDS[kind].items():
@@ -139,7 +183,9 @@ def _clean(kind, raw):
         if value != value.strip():
             warnings.append(f"{label}已去除首尾空格")
             value = value.strip()
-        if not value:
+        if isinstance(v, sheets.CellError):
+            errors.append(f"{label}是 Excel 错误值 {value}，请核对后粘贴为有效值")
+        elif not value:
             if key != "note":
                 errors.append(f"请补填{label}")
         elif len(value) > (1000 if key in ("features", "note") else 120) or sheets.ILLEGAL.search(value):
@@ -151,15 +197,10 @@ def _clean(kind, raw):
             if key == "sku":
                 value = value.upper()
         elif key in NUMBERS:
-            places = 0 if key in INTEGERS else 2
-            minimum = Decimal(0) if key in ("stock", "reviews", "sales", "cost") else Decimal("0.01")
-            if (not re.fullmatch(r"-?[0-9]{1,10}(\.[0-9]{1,8})?", value) or
-                    not minimum <= Decimal(value) <= Decimal(9999999999) or
-                    Decimal(value) != round(Decimal(value), places)):
-                desc = "非负" if minimum == 0 else "正"
-                errors.append(f"{label}应为{desc}整数" if not places else f"{label}应为{desc}数，最多两位小数")
-            else:
-                value = int(Decimal(value)) if not places else float(value)
+            try:
+                value = _number(value, key, label)
+            except ValueError as exc:
+                errors.append(str(exc))
         elif key in ("day", "listed"):
             try:
                 value = datetime.strptime(value.replace("/", "-"), "%Y-%m-%d").date()
@@ -176,6 +217,8 @@ def _clean(kind, raw):
             if value not in choices:
                 errors.append(f"{label}请选择{'、'.join(choices)}")
         values[key] = value
+    if kind == "orders":
+        _refund(values, raw, errors)
     return values, errors, warnings
 
 
@@ -270,7 +313,7 @@ def _mapping(headers, fields, mapping):
     except (ValueError, RecursionError):
         raise HTTPException(400, "字段映射需要 JSON 对象") from None
     if (not isinstance(user, dict) or not user.keys() <= fields.keys() or
-            any(v and v not in headers for v in user.values())):
+            any(not isinstance(v, str) or (v and v not in headers) for v in user.values())):
         raise HTTPException(400, "字段映射与表头不匹配，请重新预览")
     lookup = {h.casefold(): h for h in headers}
     match = {}
@@ -278,6 +321,14 @@ def _mapping(headers, fields, mapping):
         options = [label, key, *ALIASES.get(key, [])]
         default = next((lookup[x.casefold()] for x in options if x.casefold() in lookup), "")
         match[key] = user.get(key, default) or ""
+    if "refund" in fields:
+        automatic = [h for h in headers if h.casefold() in REFUND_NAMES]
+        if len(automatic) > 1:
+            raise HTTPException(400, "找到多个退款金额列，请核实后只保留一列")
+        if automatic:
+            if "refund" in user and user["refund"] != automatic[0]:
+                raise HTTPException(400, "已识别退款金额列，请保留对应映射并核对金额")
+            match["refund"] = automatic[0]
     active = [v for v in match.values() if v]
     if len(set(active)) != len(active):
         raise HTTPException(400, "同一列不可重复映射")
@@ -292,9 +343,11 @@ def ingest(kind: str, action: str, file: UploadFile = File(...), mapping: str = 
         headers, source = sheets.read_sheet(file.filename or "", file.file.read(sheets.MAX_BYTES+1))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
-    fields = FIELDS[kind]
+    fields = dict(FIELDS[kind])
+    if kind == "orders":
+        fields["refund"] = "退款金额（可选）"
     match = _mapping(headers, fields, mapping)
-    raw_rows = [(i, {k: row.get(h) for k, h in match.items()}) for i, row in source]
+    raw_rows = [(i, {k: row.get(h) for k, h in match.items() if h}) for i, row in source]
     with db.connect() as c:
         if action == "commit":
             c.execute("BEGIN IMMEDIATE")

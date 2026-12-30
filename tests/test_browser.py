@@ -8,8 +8,8 @@ from docx import Document
 from backend import db
 
 def test_browser(tmp_path):
-    out=db.ROOT/'work'
-    out.mkdir(exist_ok=True)
+    out=Path(os.getenv('CF_QA_DIR') or db.ROOT/'work')
+    out.mkdir(parents=True,exist_ok=True)
     with socket.socket() as s:
         s.bind(('127.0.0.1',0))
         port=s.getsockname()[1]

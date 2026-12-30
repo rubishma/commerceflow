@@ -42,6 +42,15 @@
         "jsonBody": "={{ $json.payload }}",
         "options": {
           "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "=cf-{{ $workflow.id }}-{{ $execution.id }}"
+            }
+          ]
         }
       },
       "position": [
@@ -60,6 +69,15 @@
         "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/A/{{ $json.id }}/steps/1",
         "options": {
           "timeout": 600000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "=cf-{{ $workflow.id }}-{{ $execution.id }}"
+            }
+          ]
         }
       },
       "position": [
@@ -78,6 +96,15 @@
         "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/A/{{ $json.id }}/steps/2",
         "options": {
           "timeout": 600000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "=cf-{{ $workflow.id }}-{{ $execution.id }}"
+            }
+          ]
         }
       },
       "position": [
@@ -96,6 +123,15 @@
         "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/A/{{ $json.id }}/steps/3",
         "options": {
           "timeout": 600000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "=cf-{{ $workflow.id }}-{{ $execution.id }}"
+            }
+          ]
         }
       },
       "position": [
@@ -114,6 +150,15 @@
         "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/A/{{ $json.id }}/steps/4",
         "options": {
           "timeout": 600000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "=cf-{{ $workflow.id }}-{{ $execution.id }}"
+            }
+          ]
         }
       },
       "position": [
@@ -132,6 +177,15 @@
         "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/A/{{ $json.id }}/steps/5",
         "options": {
           "timeout": 600000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "=cf-{{ $workflow.id }}-{{ $execution.id }}"
+            }
+          ]
         }
       },
       "position": [
@@ -150,6 +204,15 @@
         "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/A/{{ $json.id }}/steps/6",
         "options": {
           "timeout": 600000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "=cf-{{ $workflow.id }}-{{ $execution.id }}"
+            }
+          ]
         }
       },
       "position": [
@@ -168,6 +231,15 @@
         "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/A/{{ $json.id }}/steps/7",
         "options": {
           "timeout": 600000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "=cf-{{ $workflow.id }}-{{ $execution.id }}"
+            }
+          ]
         }
       },
       "position": [
@@ -186,6 +258,15 @@
         "url": "={{ $('运行参数').first().json.base }}/api/flows/n8n/A/{{ $json.id }}/steps/8",
         "options": {
           "timeout": 600000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "=cf-{{ $workflow.id }}-{{ $execution.id }}"
+            }
+          ]
         }
       },
       "position": [

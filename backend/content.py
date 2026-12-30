@@ -14,11 +14,18 @@ from .content_engine import (
     quality, structured, write_copy,
 )
 from .content_store import (
-    archive_draft, decide, ensure, init, read_template, router, seed_templates,
+    archive_draft, decide, ensure, init as init_store, read_template, router, seed_templates,
 )
 
 router.get("/engine")(engine)
 MODEL_SLOTS = threading.BoundedSemaphore(4)
+
+
+def init(c):
+    init_store(c)
+    # 兼容旧库。任务中心接手重试时仍保留原流程编号，避免两个入口重复执行。
+    if "retry_active" not in {r[1] for r in c.execute("PRAGMA table_info(jobs)")}:
+        c.execute("ALTER TABLE jobs ADD COLUMN retry_active INTEGER NOT NULL DEFAULT 0")
 
 
 def elapsed(start):
@@ -91,7 +98,7 @@ def finish(c, jid, ms):
         status = "已取消"
     elif result["failed"]:
         status = "部分失败" if result["done"] else "失败"
-    c.execute("UPDATE jobs SET status=?,elapsed_ms=elapsed_ms+? WHERE id=?", (status, ms, jid))
+    c.execute("UPDATE jobs SET status=?,retry_active=0,elapsed_ms=elapsed_ms+? WHERE id=?", (status, ms, jid))
     return dict(job_id=jid, count=result["done"], failed=result["failed"],
                 content_ids=[i["content_id"] for i in result["items"] if i["content_id"]],
                 errors={i["sku"]: i["error"] for i in result["items"] if i["error"]})
@@ -107,13 +114,15 @@ def recover_flows():
     with db.connect() as c:
         if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='jobs'").fetchone():
             return
+        c.execute("BEGIN IMMEDIATE")
         for row in c.execute("""SELECT j.id FROM jobs j JOIN flow_runs f ON j.origin='flow:'||f.id
-                                WHERE j.status='运行中' AND f.status='失败'""").fetchall():
+                                WHERE j.status='运行中' AND j.retry_active=0 AND f.status='失败'""").fetchall():
             interrupted(c, row[0])
 
 
 def recover():
     with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
         for row in c.execute("SELECT id FROM jobs WHERE status IN ('运行中','已暂停')").fetchall():
             interrupted(c, row[0])
 
@@ -160,12 +169,27 @@ def error_message(exc):
     return "处理异常，请检查商品和本机服务后重试"
 
 
+def require_active_flow(c, run_id, jid=None):
+    """迟到的流程节点不能接管已中断、已完成或交给任务中心的条目。"""
+    active = c.execute("SELECT 1 FROM flow_runs WHERE id=? AND status='运行中'", (run_id,)).fetchone()
+    if not active:
+        raise ValueError("原流程已终止，请查看执行记录")
+    if jid is not None:
+        job = c.execute("""SELECT 1 FROM jobs WHERE id=? AND origin=? AND status='运行中'
+                           AND retry_active=0""", (jid, f"flow:{run_id}")).fetchone()
+        if not job:
+            raise ValueError("原任务已终止或已转交重试")
+
+
 def stage_for_one(stage, entry, cfg, jid, mode, started=None):
     """按顺序变换一条记录。只在第七步提交素材，异常仅影响当前商品。"""
     if stage == 1:
         with db.connect() as c:
-            row = c.execute("SELECT * FROM products WHERE sku=?", (entry["sku"],)).fetchone()
+            row = c.execute("""SELECT *, COALESCE((SELECT rev FROM fact_revisions
+                               WHERE sku=products.sku),0) AS _rev FROM products WHERE sku=?""",
+                            (entry["sku"],)).fetchone()
             entry["input"] = dict(row) if row else {}
+            entry["fact_rev"] = entry["input"].pop("_rev", 0)
     elif stage == 2:
         assert_product(entry["input"])
     elif stage == 3:
@@ -181,12 +205,19 @@ def stage_for_one(stage, entry, cfg, jid, mode, started=None):
     elif stage == 7:
         with db.connect() as c:
             c.execute("BEGIN IMMEDIATE")
-            if c.execute("SELECT status FROM jobs WHERE id=?", (jid,)).fetchone()[0] != "已取消":
-                entry["content_id"] = archive_draft(c, jid, entry["id"], entry["facts"], entry["body"],
-                                                    entry["issues"], entry["audit"], mode)
-                if started is not None:
-                    c.execute("UPDATE job_items SET elapsed_ms=elapsed_ms+? WHERE id=?",
-                              (elapsed(started), entry["id"]))
+            if entry.get("_flow_id"):
+                require_active_flow(c, entry["_flow_id"], jid)
+            elif not c.execute("""SELECT 1 FROM jobs j JOIN job_items i ON j.id=i.job_id
+                                WHERE j.id=? AND i.id=? AND i.status='运行中' AND i.attempts=?
+                                AND j.status IN ('运行中','已暂停')""",
+                               (jid, entry["id"], entry["attempts"])).fetchone():
+                return
+            entry["content_id"] = archive_draft(c, jid, entry["id"], entry["facts"], entry["body"],
+                                                entry["issues"], entry["audit"], mode,
+                                                fact_rev=entry.get("fact_rev", 0))
+            if started is not None:
+                c.execute("UPDATE job_items SET elapsed_ms=elapsed_ms+? WHERE id=?",
+                          (elapsed(started), entry["id"]))
 
 
 def run_item(jid, item, cfg, mode):
@@ -198,7 +229,12 @@ def run_item(jid, item, cfg, mode):
             c.execute("BEGIN IMMEDIATE")
             status = c.execute("SELECT status FROM jobs WHERE id=?", (jid,)).fetchone()[0]
             if status == "运行中":
-                c.execute("UPDATE job_items SET status='运行中',attempts=attempts+1 WHERE id=?", (entry["id"],))
+                claim = c.execute("""UPDATE job_items SET status='运行中',attempts=attempts+1
+                                     WHERE id=? AND job_id=? AND status='等待中' AND attempts=?
+                                     AND content_id IS NULL""", (entry["id"], jid, entry["attempts"]))
+                if not claim.rowcount:
+                    return []
+                entry["attempts"] += 1
                 break
             if status != "已暂停":
                 return []
@@ -211,8 +247,8 @@ def run_item(jid, item, cfg, mode):
         except Exception as exc:
             with db.connect() as c:
                 c.execute("""UPDATE job_items SET status='失败',error=?,elapsed_ms=elapsed_ms+?
-                             WHERE id=? AND status='运行中'""",
-                          (error_message(exc), elapsed(start), entry["id"]))
+                             WHERE id=? AND status='运行中' AND attempts=?""",
+                          (error_message(exc), elapsed(start), entry["id"], entry["attempts"]))
             break
         finally:
             steps.append((time.perf_counter() - before) * 1000)
@@ -220,7 +256,7 @@ def run_item(jid, item, cfg, mode):
 
 
 def batch(jid):
-    run_id, index = None, 0
+    run_id, committed = None, False
     start = time.perf_counter()
     try:
         with db.connect() as c:
@@ -234,16 +270,24 @@ def batch(jid):
             c.execute("BEGIN IMMEDIATE")
             final = finish(c, jid, elapsed(start))
             status = c.execute("SELECT status FROM jobs WHERE id=?", (jid,)).fetchone()[0]
+        committed = True
         # 分条并发时按阶段合计工时，任务墙钟耗时由 jobs.elapsed_ms 独立保存。
         for index in range(1, 8):
             costs = [t[index - 1] for t in times if len(t) >= index]
             flows.log_step(run_id, index, dict(job_id=jid, attempted=len(costs)), sum(costs))
         flows.log_step(run_id, 8, final, 0, "" if status == "已完成" else f"任务{status}，请查看生产明细")
     except Exception:
-        with db.connect() as c:
-            interrupted(c, jid)
+        # 已提交后只处理当前执行的日志。此时同一任务可能已经开始下一次重试。
+        if not committed:
+            with db.connect() as c:
+                c.execute("BEGIN IMMEDIATE")
+                interrupted(c, jid)
         if run_id:
-            flows.log_step(run_id, min(8, index + 1), {}, 0, "批任务中断，请查看生产明细")
+            with db.connect() as c:
+                run = flows.fetch(c, run_id)
+            if run["status"] == "运行中":
+                message = "执行日志中断，已提交素材保留" if committed else "批任务中断，请查看生产明细"
+                flows.log_step(run_id, run["stage"] + 1, {"job_id": jid}, 0, message)
 
 
 def start_batch(jid):
@@ -266,10 +310,17 @@ def control(jid: int, action: Literal["pause", "resume", "retry", "cancel"], dat
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
         task = details(c, jid)
-        if task["origin"] != "batch" and action != "retry":
+        if task["origin"] != "batch" and action != "retry" and not task["retry_active"]:
             raise HTTPException(409, "由工作流或模拟样例管理的任务不能执行此操作")
         current = task["status"]
         if action == "retry" and current in ("失败", "部分失败"):
+            if task["origin"].startswith("flow:"):
+                rid = int(task["origin"].split(":")[1])
+                row = c.execute("SELECT status FROM flow_runs WHERE id=?", (rid,)).fetchone()
+                if not row or row[0] != "失败":
+                    raise HTTPException(409, "原流程尚未失败，请查看执行记录")
+                if c.execute("SELECT 1 FROM flow_runs WHERE retry_of=?", (rid,)).fetchone():
+                    raise HTTPException(409, "原流程已有重试记录，请查看最新执行，避免重复生成")
             sku = data.get("sku")
             if sku is not None and not isinstance(sku, str):
                 raise HTTPException(422, "请提供一个 SKU 字符串")
@@ -281,7 +332,7 @@ def control(jid: int, action: Literal["pause", "resume", "retry", "cancel"], dat
                                WHERE job_id=? AND status='失败' AND (? IS NULL OR sku=?)""", (jid, sku, sku))
             if not cur.rowcount:
                 raise HTTPException(409, "没有可重试的失败条目")
-            c.execute("UPDATE jobs SET origin='batch' WHERE id=?", (jid,))
+            c.execute("UPDATE jobs SET retry_active=1 WHERE id=?", (jid,))
             target = "运行中"
         elif action == "pause" and current == "运行中":
             target = "已暂停"
@@ -329,6 +380,7 @@ def read_reasons(state):
 def flow_job(state):
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
+        require_active_flow(c, state["_flow_id"])
         data = Generation(skus=state["skus"], reasons=state.get("reasons", {}), template_id=state.get("template_id"))
         jid, _ = create(c, data, "flow:" + str(state.get("_flow_id", 0)))
         state["job_id"] = jid
@@ -342,9 +394,11 @@ def apply_stages(state, stages):
     cfg, mode = {}, "offline"
     if jid:
         with db.connect() as c:
+            require_active_flow(c, state["_flow_id"], jid)
             row = c.execute("SELECT config,mode FROM jobs WHERE id=?", (jid,)).fetchone()
             cfg, mode = json.loads(row["config"]), row["mode"]
     for entry in state["entries"].values():
+        entry["_flow_id"] = state["_flow_id"]
         if entry.get("error"):
             continue
         before = time.perf_counter()
@@ -387,6 +441,7 @@ def step(kind: str, stage: int, state: dict):
         apply_stages(state, [7])
         with db.connect() as c:
             c.execute("BEGIN IMMEDIATE")
+            require_active_flow(c, state["_flow_id"], state["job_id"])
             for entry in state["entries"].values():
                 if "error" in entry:
                     failed(c, entry["id"], entry["error"])

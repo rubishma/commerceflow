@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.request import build_opener, ProxyHandler
+from urllib.request import build_opener, ProxyHandler, Request
 
 ROOT = Path(__file__).resolve().parents[1]
 LOOPBACK = "127.0.0.1"
@@ -120,6 +120,20 @@ def run(args):
                 record = get(f"flows/run/{run_id}")
                 require([n["stage"] for n in record["nodes"] if n["status"] == "成功"]
                         == list(range(1, STAGES[key] + 1)), "商流节点序列不完整")
+                # Re-send the actual last HTTP request, as if the response had been lost.
+                with sqlite3.connect((folder / "demo.db").as_uri() + "?mode=ro", uri=True) as check:
+                    token = check.execute("SELECT request_key FROM flow_runs WHERE id=?", (run_id,)).fetchone()[0]
+                    require(token and token.startswith("cf-") and "undefined" not in token, "未收到 n8n 执行编号")
+                    def counts():
+                        return [check.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in
+                                ("flow_runs", "flow_nodes", "reports", "contents", "flow_alerts")]
+                    previous = counts()
+                    req = Request(f"{api}/api/flows/n8n/{key}/{run_id}/steps/{STAGES[key]}",
+                                  data=b"", headers={"Idempotency-Key":token}, method="POST")
+                    with opener.open(req, timeout=10) as reply:
+                        replay = json.load(reply)
+                    require(replay["output"] == record["output"] and counts() == previous, "重放产生重复写入")
+                    print(key, "末节点原请求重放通过，同结果且未重复写入", flush=True)
                 out = record["output"]
                 if key in "AD":
                     ids = out["content_ids"]
